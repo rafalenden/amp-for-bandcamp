@@ -7,6 +7,7 @@ import { FeedPage } from '../content-pages/FeedPage';
 import { DiscoverPage } from '../content-pages/DiscoverPage';
 import { HomePage } from '../content-pages/HomePage';
 import { LivePage } from '../content-pages/LivePage';
+import { RadioPage } from '../content-pages/RadioPage';
 import '../content/content.css';
 
 export default defineContentScript({
@@ -24,6 +25,7 @@ export default defineContentScript({
         FeedPage,
         DiscoverPage,
         HomePage,
+        RadioPage,
       ].find((page) => page.isMatch());
       if (Page) new Page(settings).init();
     } catch (error) {

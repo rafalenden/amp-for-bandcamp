@@ -96,12 +96,6 @@ export class HomePage extends FloatingPlayerPage {
     return start ?? card;
   }
 
-  _getCurrentRow() {
-    return document.querySelector<HTMLElement>(
-      '.floating-player .track-list-item.currently-playing',
-    );
-  }
-
   override openCurrentTrack() {
     if (this._getBarElement('.track-meta a[href]')) {
       super.openCurrentTrack();

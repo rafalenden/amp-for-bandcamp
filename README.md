@@ -34,7 +34,7 @@ Everything is configured from the extension popup.
 | <kbd>W</kbd> | Add track to wishlist |
 | <kbd>Enter</kbd> | Open track in a new tab |
 
-The seek duration is configurable from 5 to 120 seconds (30 by default). The keyboard's media keys for play/pause and next/previous track work too. Shortcuts are available on album and track pages, the feed, collection, discover, the homepage player and live listening pages.
+The seek duration is configurable from 5 to 120 seconds (30 by default). The keyboard's media keys for play/pause and next/previous track work too. Shortcuts are available on album and track pages, the feed, collection, discover, the homepage player, Bandcamp Radio and live listening pages. In a radio show, the previous and next track keys jump between the tracks of the show.
 
 ## Development and building
 
@@ -102,7 +102,7 @@ After finishing the "build" step from the above, you can now proceed to the inst
 
 ## Testing
 
-The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The album, collection, discover and homepage smoke tests also visit real Bandcamp pages and require network access.
+The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home, radio and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The album, collection, discover, homepage and radio smoke tests also visit real Bandcamp pages and require network access.
 
 ### Security and performance
 
@@ -269,4 +269,4 @@ In Xcode Cloud, configure the Safari project's workflow with a tag-change start 
 
 `npm run ci` checks TypeScript, builds all three browser bundles, and runs the local integration tests. BPM tests use synthetic audio to check detection, responsiveness, cancellation, caching, and error cleanup. The GitHub Actions workflow runs this command in three jobs, one each for Chromium, Firefox and WebKit, after installing npm dependencies and that job's Playwright browser. A separate job runs `npm run test:audit`.
 
-`npm run test:live` runs the separate smoke tests against the real Bandcamp album, collection, discover and home pages. `npm test` runs all tests. These tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site; offline CI runs the local integration tests.
+`npm run test:live` runs the separate smoke tests against the real Bandcamp album, collection, discover, home and radio pages. `npm test` runs all tests. These tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site; offline CI runs the local integration tests.

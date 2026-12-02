@@ -8,8 +8,8 @@ const PLAYER_BAR = '.floating-player .player-bar';
 const TRACKLIST_ITEM = '.floating-player .track-list-item';
 
 /**
- * Pages built on Bandcamp's Vue player (`.floating-player`): the homepage and
- * /discover.
+ * Pages built on Bandcamp's Vue player (`.floating-player`): the homepage,
+ * /discover and /radio.
  *
  * The player has two parts:
  *  - `.player-bar`    – the bottom bar with play/pause, the seek slider and,
@@ -65,9 +65,7 @@ export class FloatingPlayerPage extends BasePage {
   override addToWishlist() {
     const button =
       this._getBarElement('.wishlist-button') ??
-      document.querySelector<HTMLElement>(
-        `${TRACKLIST_ITEM}.currently-playing .wishlist-button`,
-      );
+      this._getCurrentRow()?.querySelector<HTMLElement>('.wishlist-button');
     button?.click();
   }
 
@@ -153,7 +151,7 @@ export class FloatingPlayerPage extends BasePage {
     if (!expand || !player || document.querySelector(TRACKLIST_ITEM)) return;
 
     const observer = new MutationObserver(() => {
-      if (document.querySelector(`${TRACKLIST_ITEM}.currently-playing`)) {
+      if (this._getCurrentRow()) {
         observer.disconnect();
         this._playTracklistSibling(direction);
       }
@@ -169,18 +167,27 @@ export class FloatingPlayerPage extends BasePage {
     expand.click();
   }
 
-  /** Plays the tracklist row next to the current one, if there is one. */
-  _playTracklistSibling(direction: 'next' | 'prev') {
-    const current = document.querySelector(
+  /** The tracklist row of the playing track, while the tracklist is showing. */
+  _getCurrentRow() {
+    return document.querySelector<HTMLElement>(
       `${TRACKLIST_ITEM}.currently-playing`,
     );
+  }
+
+  /**
+   * Plays the tracklist row next to the current one, if there is one, and
+   * returns that row.
+   */
+  _playTracklistSibling(direction: 'next' | 'prev'): HTMLElement | null {
+    const current = this._getCurrentRow();
     const sibling =
       direction === 'next'
         ? current?.nextElementSibling
         : current?.previousElementSibling;
     const button = sibling?.querySelector<HTMLElement>('.play-pause-button');
-    button?.click();
-    return !!button;
+    if (!button) return null;
+    button.click();
+    return sibling as HTMLElement;
   }
 
   _seekBy(delta: number) {
