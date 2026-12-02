@@ -16,7 +16,7 @@ Auto-Play Next Track
 – Enter: Open track in new tab
 
 BPM Detection
-– Display the BPM of a track on album pages
+– Display the BPM of the playing track in the player on every page
 
 Sticky Album Player
 – Keeps the player pinned at the top of album pages while you 
