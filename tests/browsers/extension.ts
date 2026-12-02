@@ -28,7 +28,8 @@ export type Extension = {
   setStorage(values: object): Promise<void>;
   removeStorage(key: string): Promise<void>;
   /**
-   * Serves the audio that the background script downloads from `*.bcbits.com`.
+   * Serves the audio that the background script downloads from `*.bcbits.com`
+   * and `bandcamp.com/stream_redirect`.
    * Pages asking for the same URLs are refused, so a test that gets audio
    * knows it came through the background script.
    */
@@ -58,7 +59,8 @@ export const setInStorage = (values: object) =>
 export const removeFromStorage = (key: string) =>
   (globalThis as unknown as Chrome).chrome.storage.sync.remove(key);
 
-export const AUDIO_URL = /^https:\/\/[^/]+\.bcbits\.com\//;
+export const AUDIO_URL =
+  /^https:\/\/([^/]+\.bcbits\.com\/|bandcamp\.com\/stream_redirect\?)/;
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 

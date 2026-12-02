@@ -9,7 +9,7 @@
 
 .playback-progress-inner {
   height: 100%;
-  background-color: #1DA0C3;
+  background-color: #1da0c3;
   width: 0%;
   transition: width 0.1s linear;
 }
@@ -23,8 +23,52 @@
   display: block;
 }
 
+/*
+ * A chip in the colour of the time it sits beside. The negative margins keep
+ * its border out of the line's height, so the player does not move when the
+ * BPM appears.
+ */
 .bpm-display {
-  opacity: 0.7;
+  display: inline-block;
+  margin: -0.3em 0;
+  padding: 0 0.6em;
+  border: 1px solid currentColor;
+  /* Lighter than the text, where the browser can mix colours. */
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 999px;
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.bpm-display:empty {
+  display: none;
+}
+
+.bpm-display:first-child {
+  margin-right: 0.6em;
+}
+
+.bpm-display:not(:first-child) {
+  margin-left: 0.6em;
+}
+
+/*
+ * The bar at the bottom of discover and the homepage spaces its own items,
+ * and its slider takes the room that is left. The chip keeps its place while
+ * a track is analysed, so the slider does not change length when it is done.
+ */
+.track-progress .bpm-display {
+  margin: -0.3em 0;
+}
+
+.track-progress .bpm-display:empty {
+  display: inline-block;
+  visibility: hidden;
+}
+
+.track-progress .bpm-display:empty::before {
+  content: '000 BPM';
 }
 
 .sticky {

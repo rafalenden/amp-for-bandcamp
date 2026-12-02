@@ -1,23 +1,15 @@
 import type { Settings, SettingsChanges } from '../constants';
 import { BasePage } from './BasePage';
-import { analyzeBpm } from '../bpm/analyze';
 
 export class AlbumPage extends BasePage {
   progressBarContainer: HTMLDivElement | null;
   _trackedAudios: Set<HTMLAudioElement>;
-  _bpmCache: Record<string, number>;
-  private bpmObserver?: MutationObserver;
+  private trackUrls?: Record<number, string>;
   private progressObserver?: MutationObserver;
-  private bpmAnalysis?: AbortController;
   constructor(settings: Partial<Settings> = {}) {
     super(settings);
     this.progressBarContainer = null;
     this._trackedAudios = new Set();
-    this._bpmCache = {};
-    window.addEventListener('pagehide', () => this.bpmAnalysis?.abort());
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) this.setupBpmAnalyzer();
-    });
   }
 
   override init() {
@@ -25,7 +17,6 @@ export class AlbumPage extends BasePage {
 
     this.setupStickyPlayer();
     this.setupProgressBar();
-    this.setupBpmAnalyzer();
   }
 
   static override isMatch() {
@@ -71,9 +62,6 @@ export class AlbumPage extends BasePage {
     }
     if (changes.showProgressBar !== undefined) {
       this.setupProgressBar();
-    }
-    if (changes.showBpm !== undefined) {
-      this.setupBpmAnalyzer();
     }
   }
 
@@ -236,71 +224,27 @@ export class AlbumPage extends BasePage {
     return nums[0] ?? 1;
   }
 
-  setupBpmAnalyzer() {
-    this.bpmObserver?.disconnect();
-    this.bpmAnalysis?.abort();
-    if (!this.settings.showBpm) {
-      const bpmEl = document.querySelector<HTMLElement>('.bpm-display');
-      if (bpmEl) bpmEl.textContent = '';
-      return;
-    }
+  /** The album's current track, known before anything has played. */
+  override getBpmTrackUrl() {
+    this.trackUrls ??= this.getTrackUrls();
+    return this.trackUrls[this.getCurrentTrackNum(this.trackUrls)] ?? null;
+  }
 
-    const trackUrls = this.getTrackUrls();
-    let lastTrackNum: number | null = null;
+  /** After the time, which lines up with the track title above it. */
+  override bpmPosition = 'end' as const;
 
-    const ensureElement = () => {
-      let el = document.querySelector<HTMLElement>('.bpm-display');
-      if (!el) {
-        el = document.createElement('span');
-        el.className = 'bpm-display';
-        const time =
-          document.querySelector<HTMLElement>('.inline_player .time') ||
-          document.querySelector<HTMLElement>('#trackInfoInner .time');
-        if (time) time.appendChild(el);
-      }
-      return el;
-    };
+  override getBpmContainer() {
+    return (
+      document.querySelector<HTMLElement>('.inline_player .time') ||
+      document.querySelector<HTMLElement>('#trackInfoInner .time')
+    );
+  }
 
-    const update = async () => {
-      if (!this.settings.showBpm) return;
-      const trackNum = this.getCurrentTrackNum(trackUrls);
-      if (trackNum === lastTrackNum) return;
-      lastTrackNum = trackNum;
-      this.bpmAnalysis?.abort();
-
-      const bpmEl = ensureElement();
-      bpmEl.textContent = '';
-
-      const url = trackUrls[trackNum];
-      if (!url) return;
-
-      const analysis = new AbortController();
-      this.bpmAnalysis = analysis;
-
-      try {
-        const bpm =
-          this._bpmCache[url] ?? (await analyzeBpm(url, analysis.signal));
-        if (analysis.signal.aborted) return;
-        this._bpmCache[url] = bpm;
-        if (
-          this.settings.showBpm &&
-          this.getCurrentTrackNum(trackUrls) === trackNum
-        ) {
-          bpmEl.textContent = ` | ${bpm} BPM`;
-        }
-      } catch (error) {
-        if (!analysis.signal.aborted) {
-          console.error('[amp-for-bandcamp] BPM analysis error:', error);
-        }
-      }
-    };
-
-    update();
-
+  override setupBpm() {
+    super.setupBpm();
     const trackTable = document.querySelector<HTMLElement>('#track_table');
     if (trackTable) {
-      this.bpmObserver = new MutationObserver(update);
-      this.bpmObserver.observe(trackTable, {
+      new MutationObserver(() => this.bpm?.update()).observe(trackTable, {
         attributes: true,
         subtree: true,
       });

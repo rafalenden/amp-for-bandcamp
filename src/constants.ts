@@ -45,6 +45,8 @@ export const AUDIO_HOOK = {
   readyAttr: 'ampAudioHook',
   /** Set on `<html>` by the content script: desired volume, 0–100. */
   volumeAttr: 'ampVolume',
+  /** Set on `<html>` by the hook: the URL of the audio the page last played. */
+  srcAttr: 'ampAudioSrc',
 } as const;
 
 export type AudioHookMessage = {
@@ -53,3 +55,33 @@ export type AudioHookMessage = {
   /** Seconds relative to the current position. */
   delta: number;
 };
+
+/**
+ * Whether `url` is a Bandcamp audio stream: a file on the `bcbits.com` CDN, or
+ * the `stream_redirect` endpoint that the collection and feed players use,
+ * which redirects to one. The background script downloads nothing else.
+ */
+export function isStreamUrl(url: string) {
+  try {
+    const { protocol, hostname, pathname, username, password } = new URL(url);
+    return (
+      protocol === 'https:' &&
+      !username &&
+      !password &&
+      (hostname.endsWith('.bcbits.com') ||
+        (hostname === 'bandcamp.com' && pathname === '/stream_redirect'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Identifies a track by its stream URL, ignoring the tokens that expire. */
+export function bpmTrackKey(url: string) {
+  try {
+    const { searchParams, pathname } = new URL(url);
+    return searchParams.get('track_id') ?? pathname;
+  } catch {
+    return url;
+  }
+}

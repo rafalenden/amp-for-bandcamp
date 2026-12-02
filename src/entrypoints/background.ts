@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { DEFAULT_SETTINGS, type Settings } from '../constants';
+import { DEFAULT_SETTINGS, isStreamUrl, type Settings } from '../constants';
 import type { AudioDownloadMessage } from '../types/messages';
 
 const ICON_SIZES = [16, 32, 48, 64, 128] as const;
@@ -51,15 +51,10 @@ export default defineBackground(() => {
     const start = async (message: { url: string }) => {
       port.onMessage.removeListener(start);
       try {
-        const url = new URL(message.url);
-        if (
-          url.protocol !== 'https:' ||
-          !url.hostname.endsWith('.bcbits.com') ||
-          url.username ||
-          url.password
-        ) {
+        if (typeof message.url !== 'string' || !isStreamUrl(message.url)) {
           throw new Error('Invalid audio URL');
         }
+        const url = new URL(message.url);
         // Safari applies CORS to embedded extension pages. Downloads must run
         // here, where the extension's host permissions apply.
         const response = await fetch(url, {

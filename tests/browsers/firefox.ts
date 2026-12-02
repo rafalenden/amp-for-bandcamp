@@ -229,7 +229,7 @@ async function connect(port: number) {
 
 /**
  * An HTTP proxy that passes everything through, except that it answers HTTPS
- * requests to `*.bcbits.com` itself once a test has called `serveAudio`.
+ * requests to `*.bcbits.com` and `bandcamp.com` itself once a test has called `serveAudio`.
  */
 async function startProxy() {
   let audio: AudioHandler | undefined;
@@ -273,7 +273,7 @@ async function startProxy() {
   proxy.on('connect', (request, client: net.Socket, head: Buffer) => {
     const { hostname, port } = new URL(`https://${request.url}`);
     const upstream =
-      audio && hostname.endsWith('.bcbits.com')
+      audio && (hostname.endsWith('.bcbits.com') || hostname === 'bandcamp.com')
         ? net.connect(answeringPort, '127.0.0.1')
         : net.connect(Number(port) || 443, hostname);
     for (const socket of [client, upstream]) {

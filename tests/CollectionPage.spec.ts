@@ -17,6 +17,10 @@ test('spacebar plays and pauses audio', async ({ page }) => {
       page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.paused),
     )
     .toBe(false);
+  await expect(page.locator('.carousel-player .bpm-display')).toHaveText(
+    /^\d+ BPM$/,
+    { timeout: 30000 },
+  );
 
   await page.keyboard.press('Space');
   await expect(page.locator('.playpause .play')).toBeVisible();

@@ -66,6 +66,14 @@ test.describe('background audio download', () => {
     expect(requests).toEqual(['https://t4.bcbits.com/stream/track.mp3']);
   });
 
+  test('downloads the stream the collection player redirects through', async () => {
+    const url = 'https://bandcamp.com/stream_redirect?enc=mp3-128&track_id=1';
+    const { outcome } = await download(analyzer, url);
+
+    expect(outcome).toBe('complete');
+    expect(requests).toEqual([url]);
+  });
+
   test('reports HTTP errors', async () => {
     const { outcome, messages } = await download(
       analyzer,
@@ -81,6 +89,8 @@ test.describe('background audio download', () => {
     'https://example.com/track.mp3',
     'https://bcbits.com.example.com/track.mp3',
     'https://user:secret@t4.bcbits.com/stream/track.mp3',
+    'https://bandcamp.com/login',
+    'https://evil.bandcamp.com/stream_redirect?track_id=1',
   ]) {
     test(`refuses to download ${url}`, async () => {
       const { outcome, messages } = await download(analyzer, url);

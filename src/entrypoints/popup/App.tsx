@@ -17,7 +17,7 @@ const toggles = [
   ['stickyPlayer', 'sticky-player', 'Pin player to the top of the album page'],
   ['autoPlayNext', 'auto-play-next', 'Play next track automatically'],
   ['showProgressBar', 'progress-bar', 'Show progress bar on supported pages'],
-  ['showBpm', 'bpm', 'Show BPM on album pages'],
+  ['showBpm', 'bpm', 'Show BPM of the playing track'],
   [
     'enableKeyboardShortcuts',
     'keyboard-shortcuts',

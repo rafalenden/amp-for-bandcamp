@@ -138,7 +138,7 @@ test.describe('BPM analysis', () => {
     await expect(page.locator('.bpm-display')).toBeEmpty();
 
     release();
-    await expect(page.locator('.bpm-display')).toHaveText(' | 120 BPM', {
+    await expect(page.locator('.bpm-display')).toHaveText('120 BPM', {
       timeout: 20000,
     });
     // No audio data crosses into the page: one small message, and that is all.

@@ -18,6 +18,18 @@ export class FeedPage extends BasePage {
     return !!document.querySelector<HTMLElement>('#stories');
   }
 
+  /**
+   * Stories play in place, without a player at the bottom of the page: the
+   * BPM goes next to the time under the playing story's cover.
+   */
+  override getBpmContainer() {
+    return (
+      document.querySelector<HTMLElement>(
+        '.collection-item-container.playing .track_play_time',
+      ) ?? super.getBpmContainer()
+    );
+  }
+
   override togglePlayPause() {
     const playingTrack = document.querySelector<HTMLElement>(
       '.track_play_hilite.playing .tralbum-art-large',

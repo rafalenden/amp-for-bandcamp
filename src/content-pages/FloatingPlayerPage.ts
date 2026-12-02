@@ -1,5 +1,5 @@
 import { injectScript } from 'wxt/utils/inject-script';
-import { AUDIO_HOOK, type AudioHookMessage } from '../constants';
+import { AUDIO_HOOK, isStreamUrl, type AudioHookMessage } from '../constants';
 import { BasePage } from './BasePage';
 
 /** The fixed bottom bar; it always reflects what is actually playing. */
@@ -20,8 +20,9 @@ const TRACKLIST_ITEM = '.floating-player .track-list-item';
  *                       the bar must be scoped to `.player-bar`.
  *
  * The page plays through an `Audio` object that is never attached to the DOM,
- * so volume and seeking go through the page-world audio hook
- * (`entrypoints/audio-hook.ts`); everything else goes through the UI.
+ * so volume, seeking and finding the playing track (for its BPM) go through
+ * the page-world audio hook (`entrypoints/audio-hook.ts`); everything else
+ * goes through the UI.
  */
 export class FloatingPlayerPage extends BasePage {
   override init() {
@@ -91,6 +92,32 @@ export class FloatingPlayerPage extends BasePage {
 
   override setupVolumeControl() {
     this.applyVolumeOverride();
+  }
+
+  /** The hook reports the audio the page plays; see `init`. */
+  override getBpmTrackUrl() {
+    // Radio shows are hours of many tracks: too much to download, and no one tempo.
+    const tracklist =
+      this._getBarElement('.play-pause-button')?.getAttribute('tracklistkey');
+    if (tracklist?.startsWith('radio:')) return null;
+    const url = document.documentElement.dataset[AUDIO_HOOK.srcAttr];
+    return url && isStreamUrl(url) ? url : null;
+  }
+
+  /** Next to the track's time in the bottom bar. */
+  override getBpmContainer() {
+    return this._getBarElement('.track-progress');
+  }
+
+  /** After the duration: the bar's elapsed time sits left of the slider. */
+  override bpmPosition = 'end' as const;
+
+  override setupBpm() {
+    super.setupBpm();
+    new MutationObserver(() => this.bpm?.update()).observe(
+      document.documentElement,
+      { attributes: true, attributeFilter: ['data-amp-audio-src'] },
+    );
   }
 
   _getBarElement<T extends HTMLElement = HTMLElement>(selector: string) {

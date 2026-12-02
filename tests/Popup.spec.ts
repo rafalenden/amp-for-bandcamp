@@ -18,7 +18,7 @@ test('popup saves settings and restores them after reopening', async ({
   await expect(popup.locator('#keyboardShortcutsSection')).toBeHidden();
   await expect(popup.locator('#seekDurationSection')).toBeHidden();
   await popup
-    .getByRole('checkbox', { name: 'Show BPM on album pages' })
+    .getByRole('checkbox', { name: 'Show BPM of the playing track' })
     .uncheck();
 
   // Opening another popup verifies storage independently of the first React tree.
@@ -28,7 +28,7 @@ test('popup saves settings and restores them after reopening', async ({
   ).not.toBeChecked();
   await expect(reopened.locator('#volumeSlider')).toHaveValue('42');
   await expect(
-    reopened.getByRole('checkbox', { name: 'Show BPM on album pages' }),
+    reopened.getByRole('checkbox', { name: 'Show BPM of the playing track' }),
   ).not.toBeChecked();
   await reopened
     .getByRole('checkbox', { name: 'Enable keyboard shortcuts' })

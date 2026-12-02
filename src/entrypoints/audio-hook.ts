@@ -5,7 +5,8 @@ import { AUDIO_HOOK, type AudioHookMessage } from '../constants';
  * Runs in the page's own JS world. Some Bandcamp pages (e.g. /discover) play
  * through an `Audio` object that is never attached to the DOM, so content
  * scripts cannot reach it. This hook remembers whichever media element the
- * page last played and applies volume and seek requests to it directly.
+ * page last played, applies volume and seek requests to it directly, and
+ * tells the content script which audio is playing.
  */
 export default defineUnlistedScript(() => {
   const root = document.documentElement;
@@ -29,6 +30,9 @@ export default defineUnlistedScript(() => {
   HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
     current = this;
     root.dataset[AUDIO_HOOK.readyAttr] = '1';
+    // Lets the content script find the playing track, to show its BPM.
+    // `currentSrc` still names the previous track just after `src` is set.
+    root.dataset[AUDIO_HOOK.srcAttr] = this.src || this.currentSrc;
     applyVolume();
     return originalPlay.call(this);
   };

@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { beatWav } from './helpers';
+import { FIXTURE_ORIGIN, beatWav, serveFixture, setSettings } from './helpers';
 
 async function album(context: BrowserContext, page: Page) {
   // Safari rejects cross-origin fetches in embedded extension pages even when
@@ -68,7 +68,7 @@ test('detects in a packaged worker without blocking the album, and caches result
   });
   await album(context, page);
   await page.getByRole('textbox').fill('still responsive');
-  await expect(page.locator('.bpm-display')).toHaveText(' | 120 BPM', {
+  await expect(page.locator('.bpm-display')).toHaveText('120 BPM', {
     timeout: 20000,
   });
   expect(workers.some((url) => url.includes('detector.worker-'))).toBe(true);
@@ -84,7 +84,7 @@ test('detects in a packaged worker without blocking the album, and caches result
   await selectTrack(page, 3);
   await expect(page.locator('.bpm-display')).toBeEmpty();
   await selectTrack(page, 1);
-  await expect(page.locator('.bpm-display')).toHaveText(' | 120 BPM');
+  await expect(page.locator('.bpm-display')).toHaveText('120 BPM');
   expect(requests).toBe(1);
 });
 
@@ -113,18 +113,18 @@ test('cancels old tracks and settings changes without restoring stale BPM', asyn
   await album(context, page);
   await started;
   await selectTrack(page, 2);
-  await expect(page.locator('.bpm-display')).toHaveText(' | 150 BPM');
+  await expect(page.locator('.bpm-display')).toHaveText('150 BPM');
   await selectTrack(page, 1);
   const popup = await extension.openPopup();
   const setting = popup.getByRole('checkbox', {
-    name: 'Show BPM on album pages',
+    name: 'Show BPM of the playing track',
   });
   await setting.uncheck();
   await expect(page.locator('iframe')).toHaveCount(0);
   release();
   await expect(page.locator('.bpm-display')).toBeEmpty();
   await setting.check();
-  await expect(page.locator('.bpm-display')).toHaveText(' | 120 BPM');
+  await expect(page.locator('.bpm-display')).toHaveText('120 BPM');
   await setting.uncheck();
   await expect(page.locator('.bpm-display')).toBeEmpty();
   await selectTrack(page, 2);
@@ -149,5 +149,234 @@ test('cleans up failed audio analysis and can analyze the next track', async ({
   await expect(page.locator('iframe')).toHaveCount(0);
   await expect(page.locator('.bpm-display')).toBeEmpty();
   await selectTrack(page, 2);
-  await expect(page.locator('.bpm-display')).toHaveText(' | 120 BPM');
+  await expect(page.locator('.bpm-display')).toHaveText('120 BPM');
+});
+
+// The player at the bottom of the collection and feed pages. Like Bandcamp's,
+// its audio comes from `stream_redirect`, with tokens that change per request.
+const stream = (track: number, token: string) =>
+  `https://bandcamp.com/stream_redirect?enc=mp3-128&track_id=${track}&ts=1&t=${token}`;
+const COLLECTION = `
+  <div class="collection-container"></div>
+  <div class="carousel-player">
+    <div class="pos-dur"><span>00:00</span> / <span>01:00</span></div>
+  </div>
+  <audio></audio>`;
+
+async function load(page: Page, src: string) {
+  await page.locator('audio').evaluate((audio: HTMLAudioElement, url) => {
+    audio.src = url;
+  }, src);
+}
+
+test('shows the BPM of the playing track in the collection player', async ({
+  context,
+  page,
+  extension,
+}) => {
+  const requests: string[] = [];
+  await extension.routeAudio((url) => {
+    requests.push(url);
+    return {
+      contentType: 'audio/wav',
+      body: beatWav(url.includes('track_id=2') ? 150 : 120, 15),
+    };
+  });
+  await serveFixture(context, COLLECTION);
+  await page.goto(`${FIXTURE_ORIGIN}/fan`);
+  const bpm = page.locator('.carousel-player .pos-dur .bpm-display');
+  // Nothing is downloaded until a track is loaded into the player.
+  await expect(bpm).toHaveCount(0);
+  await expect(page.locator('iframe')).toHaveCount(0);
+
+  const time = page.locator('.carousel-player .pos-dur');
+  const height = (await time.boundingBox())!.height;
+  await load(page, stream(1, 'a'));
+  await expect(bpm).toHaveText('120 BPM');
+  // The chip's border must not make the line taller and move the player.
+  expect((await time.boundingBox())!.height).toBe(height);
+  await load(page, stream(2, 'b'));
+  await expect(bpm).toHaveText('150 BPM');
+  // The same track again, with new tokens, is not downloaded twice.
+  await load(page, stream(1, 'c'));
+  await expect(bpm).toHaveText('120 BPM');
+  expect(requests).toEqual([stream(1, 'a'), stream(2, 'b')]);
+
+  await setSettings(context, { showBpm: false });
+  await expect(bpm).toBeEmpty();
+});
+
+test('analyses the public stream of a track the listener owns', async ({
+  context,
+  page,
+  extension,
+}) => {
+  const requests: string[] = [];
+  await extension.routeAudio((url) => {
+    requests.push(url);
+    return { contentType: 'audio/wav', body: beatWav(120, 15) };
+  });
+  // Bandcamp plays owned tracks from a URL that only its own player may use.
+  const owned =
+    'https://bandcamp.com/stream_redirect?enc=mp3-v0&track_id=2&ts=1&t=a';
+  const lookups: string[] = [];
+  await serveFixture(
+    context,
+    COLLECTION.replace(
+      '<div class="pos-dur">',
+      '<div data-collect-item="a77" data-collect-band="5"></div><div class="pos-dur">',
+    ),
+  );
+  await context.route(`${FIXTURE_ORIGIN}/api/**`, (route) => {
+    lookups.push(new URL(route.request().url()).search);
+    return route.fulfill({
+      json: {
+        tracks: [
+          { track_id: 1, streaming_url: { 'mp3-128': stream(1, 'x') } },
+          { track_id: 2, streaming_url: { 'mp3-128': stream(2, 'x') } },
+        ],
+      },
+    });
+  });
+  await page.goto(`${FIXTURE_ORIGIN}/fan`);
+
+  await load(page, owned);
+  await expect(page.locator('.carousel-player .bpm-display')).toHaveText(
+    '120 BPM',
+  );
+  expect(lookups).toEqual(['?band_id=5&tralbum_type=a&tralbum_id=77']);
+  expect(requests).toEqual([stream(2, 'x')]);
+});
+
+// Feed stories play in place and show the time under the cover.
+const feedStory = (n: number) => `<li class="story">
+  <div class="collection-item-container track_play_hilite">
+    <div class="track_play_time">
+      <span class="time_elapsed">00:00</span>/<span class="time_total">01:00</span>
+    </div>
+  </div>
+</li>`;
+const FEED = `
+  <div id="stories"><ul>${feedStory(1)}${feedStory(2)}</ul></div>
+  <audio></audio>`;
+
+test('shows the BPM next to the time of the playing feed story', async ({
+  context,
+  page,
+  extension,
+}) => {
+  await extension.routeAudio((url) => ({
+    contentType: 'audio/wav',
+    body: beatWav(url.includes('track_id=2') ? 150 : 120, 15),
+  }));
+  await serveFixture(context, FEED);
+  await page.goto(`${FIXTURE_ORIGIN}/feed`);
+  const play = async (n: number) => {
+    await page
+      .locator('.collection-item-container')
+      .evaluateAll(
+        (stories, current) =>
+          stories.forEach((story, index) =>
+            story.classList.toggle('playing', index + 1 === current),
+          ),
+        n,
+      );
+    await load(page, stream(n, 'a'));
+  };
+  const bpm = (n: number) =>
+    page
+      .locator('.story')
+      .nth(n - 1)
+      .locator('.track_play_time .bpm-display');
+
+  await play(1);
+  await expect(bpm(1)).toHaveText('120 BPM');
+  // The BPM follows playback to the next story.
+  await play(2);
+  await expect(bpm(2)).toHaveText('150 BPM');
+  await expect(page.locator('.bpm-display')).toHaveCount(1);
+});
+
+// Like Bandcamp's discover page and homepage, the audio is never in the DOM.
+const discover = (tracklist: string) => `
+  <div id="DiscoverApp">
+    <div class="floating-player">
+      <div class="player-bar">
+        <button class="play-pause-button" aria-label="Play" tracklistkey="${tracklist}"></button>
+        <div class="track-progress">
+          <span class="time">00:00</span>
+          <input type="range" min="0" max="60" value="0">
+          <span class="time">01:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const player = new Audio();
+    window.playTrack = (url) => {
+      player.src = url;
+      player.play().catch(() => {});
+    };
+  </script>`;
+
+const playTrack = (page: Page, url: string) =>
+  page.evaluate(
+    (src) =>
+      (window as unknown as { playTrack(url: string): void }).playTrack(src),
+    url,
+  );
+
+test('shows the BPM of the playing track in the floating player', async ({
+  context,
+  page,
+  extension,
+}) => {
+  await extension.routeAudio((url) => ({
+    contentType: 'audio/wav',
+    body: beatWav(url.includes('/mp3-128/2') ? 150 : 120, 15),
+  }));
+  await serveFixture(context, discover('aggregated:track:results_grid'));
+  await page.goto(`${FIXTURE_ORIGIN}/discover`);
+  const bpm = page.locator('.player-bar .track-progress .bpm-display');
+
+  // The audio hook is injected a moment after the page loads.
+  await expect(async () => {
+    await playTrack(page, 'https://t4.bcbits.com/stream/abc/mp3-128/1?token=a');
+    await expect(bpm).toHaveText('120 BPM', { timeout: 5000 });
+  }).toPass();
+  await playTrack(page, 'https://t4.bcbits.com/stream/def/mp3-128/2?token=b');
+  await expect(bpm).toHaveText('150 BPM');
+});
+
+test('does not download radio shows or audio from other sites', async ({
+  context,
+  page,
+  extension,
+}) => {
+  const requests: string[] = [];
+  await extension.routeAudio((url) => {
+    requests.push(url);
+    return { contentType: 'audio/wav', body: beatWav(120, 15) };
+  });
+  await serveFixture(context, discover('radio:7'));
+  await page.goto(`${FIXTURE_ORIGIN}/discover`);
+  const src = page.locator('html');
+
+  await expect(async () => {
+    await playTrack(page, 'https://t4.bcbits.com/stream/abc/mp3-128/1');
+    await expect(src).toHaveAttribute('data-amp-audio-src', /mp3-128\/1$/, {
+      timeout: 1000,
+    });
+  }).toPass();
+  await playTrack(page, 'https://evil.example/t4.bcbits.com/track.mp3');
+  await expect(src).toHaveAttribute('data-amp-audio-src', /evil\.example/);
+  await page.locator('.play-pause-button').evaluate((button) => {
+    button.setAttribute('tracklistkey', 'aggregated:track:results_grid');
+  });
+  await playTrack(page, 'https://evil.example/t4.bcbits.com/track.mp3');
+
+  await page.waitForTimeout(500);
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.locator('.bpm-display')).toHaveCount(0);
+  expect(requests).toEqual([]);
 });

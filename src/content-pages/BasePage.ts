@@ -1,6 +1,8 @@
 import { browser } from 'wxt/browser';
+import { BpmDisplay } from '../bpm/BpmDisplay';
 import {
   DEFAULT_SETTINGS,
+  isStreamUrl,
   mergeSettings,
   type Settings,
   type SettingsChanges,
@@ -12,6 +14,8 @@ export class BasePage {
   /** True while the visitor drags Bandcamp's own volume slider. */
   adjustingNativeVolume = false;
   pageLeaveHandler: ((event: BeforeUnloadEvent) => string | undefined) | null;
+  /** Set by `setupBpm`, on pages that show the BPM of the playing track. */
+  bpm?: BpmDisplay;
   constructor(settings: Partial<Settings> = {}) {
     this.settings = {
       ...DEFAULT_SETTINGS,
@@ -27,6 +31,7 @@ export class BasePage {
     this.setupAutoPlayNext();
     this.setupPageLeaveWarning();
     this.setupVolumeControl();
+    this.setupBpm();
   }
 
   static isMatch() {
@@ -261,6 +266,40 @@ export class BasePage {
     if (changes.volume !== undefined || changes.muted !== undefined) {
       this.applyVolumeOverride();
     }
+    if (changes.showBpm !== undefined) {
+      this.bpm?.update();
+    }
+  }
+
+  /**
+   * The stream URL of the track loaded in the page's player. The feed and
+   * collection pages play through an `<audio>` element in the page.
+   */
+  getBpmTrackUrl(): string | null {
+    const audio = this.getAudioElement();
+    const url = audio?.src || audio?.currentSrc;
+    return url && isStreamUrl(url) ? url : null;
+  }
+
+  /**
+   * The part of the page's player that the BPM is added to: by default the
+   * time in the player at the bottom of the feed and collection pages.
+   */
+  getBpmContainer() {
+    return document.querySelector<HTMLElement>('.carousel-player .pos-dur');
+  }
+
+  /** Whether the BPM goes before or after what the container already shows. */
+  bpmPosition: 'start' | 'end' = 'start';
+
+  /** Shows the BPM of whichever track the player has loaded. */
+  setupBpm() {
+    this.bpm = new BpmDisplay({
+      isEnabled: () => this.settings.showBpm,
+      getTrackUrl: () => this.getBpmTrackUrl(),
+      getContainer: () => this.getBpmContainer(),
+      getPosition: () => this.bpmPosition,
+    });
   }
 
   setupAutoPlayNext() {
