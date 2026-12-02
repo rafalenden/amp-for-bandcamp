@@ -7,6 +7,7 @@
 # version for review.
 
 require "spaceship"
+require "time"
 
 ROOT = File.expand_path("..", __dir__)
 APP_IDENTIFIER = "com.enden.amp-for-bandcamp"
@@ -34,20 +35,32 @@ def has_screenshots?
   !Dir.glob(File.join(SCREENSHOTS, "*", "*.{png,jpg,jpeg}")).empty?
 end
 
+# When this version was made: the time of the commit that wrote it into the
+# Xcode project, which the release tag points at.
+def version_commit_time
+  Time.parse(`git -C "#{ROOT}" log -1 --format=%cI -- safari/xcconfig/Base.xcconfig`.strip)
+end
+
 # Returns the build number of the newest macOS build of `version` once Apple
 # has finished processing it, checking once a minute until `timeout` runs out.
+#
+# Only a build uploaded after the release was made counts. The "Build beta"
+# workflow uploads builds of the same version before it is released, and
+# those must not be mistaken for the release's own build.
 def wait_for_build(version, timeout)
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
   UI.user_error!("No app with the identifier #{APP_IDENTIFIER} on App Store Connect") unless app
 
+  since = version_commit_time
   deadline = Time.now + timeout
   loop do
     build = Spaceship::ConnectAPI::Build.all(
       app_id: app.id,
       version: version,
       platform: Spaceship::ConnectAPI::Platform::MAC_OS,
-      limit: 5
-    ).first
+      sort: "-uploadedDate",
+      limit: 20
+    ).find { |candidate| Time.parse(candidate.uploaded_date) > since }
 
     state = build ? build.processing_state : "not uploaded yet"
     case state

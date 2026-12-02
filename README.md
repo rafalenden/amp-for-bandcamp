@@ -191,6 +191,14 @@ Releases are made by the [Release workflow](.github/workflows/release.yml). Star
 
 The run's summary page (the run's "Summary" in the Actions tab) shows the version and its release notes, for a dry run as well. Tick "Only show which version would be released" to see what a run would do without releasing anything. A dry run still signs in to each store, so it is also the way to check the secrets after adding or changing them. If one store fails, use "Re-run failed jobs" on the run: the version is not released a second time. Each store still reviews the submission on its own schedule.
 
+### Beta builds for TestFlight
+
+To try the next version of the Safari app before it is released, or to give it to testers, start the [Build beta workflow](.github/workflows/beta.yml) from the Actions tab, on `main`. It runs the tests and tags `main` as a beta of the version the next release will get, for example `v2.2.0-beta.1`. Xcode Cloud starts on that tag, builds the app as version 2.2.0 and uploads it to App Store Connect, where it appears under TestFlight once Apple has processed it. Run the workflow again after more commits for `beta.2`, and so on. Tick "Only show which beta would be tagged" to see the tag without making it.
+
+Nothing is released: `main`, the GitHub releases and the three stores are left alone, and the Release workflow later releases the same version as usual. The beta needs at least one `feat:`, `fix:` or `perf:` commit since the last release, because Apple does not accept another build of a version that is already released. Wait for a beta's Xcode Cloud build to finish before starting a release.
+
+To send the builds to testers, create a group under TestFlight in App Store Connect and add the testers, or a public link. Add each build to the group there, or let Xcode Cloud do it: in the workflow's Archive action, add a TestFlight post-action with that group. The first build of each version that goes to external testers passes a short review by Apple.
+
 ### Commit messages
 
 The version number comes from the commit messages, which follow [Conventional Commits](https://www.conventionalcommits.org/):
@@ -255,7 +263,7 @@ The executable hook [`safari/ci_scripts/ci_post_clone.sh`](safari/ci_scripts/ci_
 
 After checkout, the hook ensures Node.js 22.12 or newer is available (installing Node 22 with Homebrew if needed), installs the locked npm dependencies with `npm ci`, checks TypeScript, and builds only the Safari web extension into `.output/safari-mv3`. Any failed step stops the build. The existing Xcode build phases then copy the generated manifest, JavaScript, CSS, and icons into the macOS or iOS Safari extension during the native build/archive.
 
-In Xcode Cloud, configure the Safari project's workflow with a tag-change start condition for `v*` tags, which the [Release workflow](#releasing) pushes, and an Archive action for the appropriate app scheme. Configure signing and the desired App Store Connect/TestFlight distribution in that workflow. Commit and push the hook with the project changes; Xcode Cloud runs it automatically on subsequent builds. The hook prepares the web assets; Xcode Cloud handles the native archive and distribution.
+In Xcode Cloud, configure the Safari project's workflow with a tag-change start condition for `v*` tags, which the [Release workflow](#releasing) and the [Build beta workflow](#beta-builds-for-testflight) push, and an Archive action for the appropriate app scheme. Configure signing and the desired App Store Connect/TestFlight distribution in that workflow. Commit and push the hook with the project changes; Xcode Cloud runs it automatically on subsequent builds. The hook prepares the web assets; Xcode Cloud handles the native archive and distribution.
 
 ## GitHub Actions CI
 

@@ -1,0 +1,58 @@
+name: Build beta
+run-name: ${{ inputs.dry_run && 'Dry run (no beta is built)' || 'Beta build for TestFlight' }}
+
+# Started by hand from the Actions tab, on main. It runs the tests and tags
+# main as a beta of the next release (v2.2.0-beta.1). Xcode Cloud starts on
+# that tag, builds the app and uploads it to TestFlight.
+#
+# Nothing is released: main, the GitHub releases and the stores are left alone.
+# See "Beta builds for TestFlight" in the README.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show which beta would be tagged
+        type: boolean
+        default: false
+
+# Shared with the Release workflow, so that a beta and a release never work
+# out a version at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+
+  beta:
+    name: Tag the beta for Xcode Cloud
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    # The whole history and every tag: the version comes from the commits
+    # since the last release, and the beta number from the earlier beta tags.
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22.x
+        cache: 'npm'
+    - run: npm ci
+    - name: Tag the beta
+      run: node scripts/beta.mjs $DRY_RUN
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        # The commit-msg hook is for people; the version commit is generated.
+        HUSKY: 0
