@@ -12,7 +12,7 @@ A browser extension for Chrome, Firefox and Safari that enhances [Bandcamp.com](
 
 ## Features
 
-- **BPM detection** – shows the tempo of the playing track beside its time in the player, on album pages, the feed, collection, discover and the homepage, analysed in the background
+- **BPM detection** – shows the tempo of the playing track beside its time in the player, on album pages, the feed, collection, discover, the homepage and Bandcamp Daily articles, analysed in the background
 - **Auto-play next track** – keeps the music going when a track ends, on the feed and collection pages and for related tracks on album pages
 - **Track progress** – adds a progress bar to tracks playing in the feed and to related tracks on album pages
 - **Keyboard shortcuts** – control playback without reaching for the mouse (see [below](#keyboard-shortcuts))
@@ -34,7 +34,7 @@ Everything is configured from the extension popup.
 | <kbd>W</kbd> | Add track to wishlist |
 | <kbd>Enter</kbd> | Open track in a new tab |
 
-The seek duration is configurable from 5 to 120 seconds (30 by default). The keyboard's media keys for play/pause and next/previous track work too. Shortcuts are available on album and track pages, the feed, collection, discover, the homepage player, Bandcamp Radio and live listening pages. In a radio show, the previous and next track keys jump between the tracks of the show.
+The seek duration is configurable from 5 to 120 seconds (30 by default). The keyboard's media keys for play/pause and next/previous track work too. Shortcuts are available on album and track pages, the feed, collection, discover, the homepage player, Bandcamp Radio, Bandcamp Daily articles and live listening pages. In a radio show, the previous and next track keys jump between the tracks of the show. In a Daily article they move on to the article's next or previous release at the ends of one, and the keys keep scrolling the article until you start one of its players.
 
 ## Development and building
 
@@ -68,7 +68,7 @@ npm run build:all             # Both ZIPs + native Safari app
 
 The Safari Xcode targets copy the compiled `.output/safari-mv3` contents into their extension resources. Run `npm run build:safari:web` after changing web code and before building directly in Xcode. Both macOS and iOS targets use that output.
 
-BPM analysis downloads audio in the extension background and streams small chunks to a hidden extension page for decoding. Downloads stay in the background because Safari applies CORS restrictions to embedded extension pages. Beat detection runs in a packaged Web Worker, and only the BPM result is sent to the album page. This uses the same implementation for Chrome, Firefox, and Safari without Chrome-only offscreen APIs. Only the track loaded in the page's player is analysed, never the other tracks on the page. Album pages read its audio URL from the page data; the feed and collection read it from the page's audio element (the feed shows it under the playing story, which has no separate player), and discover and the homepage, whose audio is not in the page, from the page-world audio hook. Tracks the listener owns play from a higher-quality URL that Bandcamp serves only to its own player, so for those the content script asks Bandcamp for the release's details and analyses the track's public stream instead. Radio shows are skipped. Switching tracks or disabling BPM removes the analysis frame and cancels the download; completed results are cached for the page's lifetime.
+BPM analysis downloads audio in the extension background and streams small chunks to a hidden extension page for decoding. Downloads stay in the background because Safari applies CORS restrictions to embedded extension pages. Beat detection runs in a packaged Web Worker, and only the BPM result is sent to the album page. This uses the same implementation for Chrome, Firefox, and Safari without Chrome-only offscreen APIs. Only the track loaded in the page's player is analysed, never the other tracks on the page. Album pages read its audio URL from the page data; the feed, collection and Daily articles read it from the page's audio element (the feed shows it under the playing story, which has no separate player, and an article beside the time of the player that is playing), and discover and the homepage, whose audio is not in the page, from the page-world audio hook. Tracks the listener owns play from a higher-quality URL that Bandcamp serves only to its own player, so for those the content script asks Bandcamp for the release's details and analyses the track's public stream instead. Radio shows are skipped. Switching tracks or disabling BPM removes the analysis frame and cancels the download; completed results are cached for the page's lifetime.
 
 ## Installation (from sources)
 
@@ -102,7 +102,7 @@ After finishing the "build" step from the above, you can now proceed to the inst
 
 ## Testing
 
-The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home, radio and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The album, collection, discover, homepage and radio smoke tests also visit real Bandcamp pages and require network access.
+The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home, radio, Daily and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The album, collection, discover, homepage, radio and Daily smoke tests also visit real Bandcamp pages and require network access.
 
 ### Security and performance
 
@@ -269,4 +269,4 @@ In Xcode Cloud, configure the Safari project's workflow with a tag-change start 
 
 `npm run ci` checks TypeScript, builds all three browser bundles, and runs the local integration tests. BPM tests use synthetic audio to check detection, responsiveness, cancellation, caching, and error cleanup. The GitHub Actions workflow runs this command in three jobs, one each for Chromium, Firefox and WebKit, after installing npm dependencies and that job's Playwright browser. A separate job runs `npm run test:audit`.
 
-`npm run test:live` runs the separate smoke tests against the real Bandcamp album, collection, discover, home and radio pages. `npm test` runs all tests. These tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site; offline CI runs the local integration tests.
+`npm run test:live` runs the separate smoke tests against the real Bandcamp album, collection, discover, home, radio and Daily pages. `npm test` runs all tests. These tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site; offline CI runs the local integration tests.

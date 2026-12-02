@@ -297,6 +297,60 @@ test('shows the BPM next to the time of the playing feed story', async ({
   await expect(page.locator('.bpm-display')).toHaveCount(1);
 });
 
+// A Daily article has a player per release, each with its own audio element
+// at the end of the page.
+const dailyPlayer = `<div class="mplayer player idle">
+  <div class="mptime"><span>00:00</span><span>/</span><span>01:00</span></div>
+</div>`;
+const DAILY = `${dailyPlayer}${dailyPlayer}<audio></audio><audio></audio>`;
+
+test('shows the BPM next to the time of the playing Daily player', async ({
+  context,
+  page,
+  extension,
+}) => {
+  await extension.routeAudio((url) => ({
+    contentType: 'audio/wav',
+    body: beatWav(url.includes('/mp3-128/2') ? 150 : 120, 15),
+  }));
+  await serveFixture(context, DAILY);
+  await page.goto(`${FIXTURE_ORIGIN}/lists/an-article`);
+  await expect(page.locator('.bpm-display')).toHaveCount(0);
+
+  // Starting a player pauses the one before it, which stays `.paused`.
+  const play = (n: number) =>
+    page.evaluate((current) => {
+      document.querySelectorAll('.mplayer').forEach((player, index) => {
+        const state =
+          index + 1 === current
+            ? 'playing'
+            : player.classList.contains('idle')
+              ? 'idle'
+              : 'paused';
+        player.className = `mplayer player ${state}`;
+      });
+      const audio = document.querySelectorAll('audio')[current - 1]!;
+      audio.src = `https://t4.bcbits.com/stream/abc/mp3-128/${current}?token=a`;
+      audio.dispatchEvent(new Event('play'));
+    }, n);
+  const bpm = (n: number) =>
+    page
+      .locator('.mplayer')
+      .nth(n - 1)
+      .locator('.mptime .bpm-display');
+
+  await play(1);
+  await expect(bpm(1)).toHaveText('120 BPM');
+  // The chip comes before the time, which keeps its place at the right.
+  await expect(page.locator('.mptime > :first-child').first()).toHaveClass(
+    'bpm-display',
+  );
+  // The BPM follows playback to the next player.
+  await play(2);
+  await expect(bpm(2)).toHaveText('150 BPM');
+  await expect(page.locator('.bpm-display')).toHaveCount(1);
+});
+
 // Like Bandcamp's discover page and homepage, the audio is never in the DOM.
 const discover = (tracklist: string) => `
   <div id="DiscoverApp">
