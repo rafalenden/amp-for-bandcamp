@@ -7,6 +7,7 @@ import {
   type Settings,
   type SettingsChanges,
 } from '../constants';
+import { findShortcutAction, sanitizeShortcuts } from '../shortcuts';
 
 export class BasePage {
   settings: Settings;
@@ -21,6 +22,7 @@ export class BasePage {
       ...DEFAULT_SETTINGS,
       ...settings,
     };
+    this.settings.shortcuts = sanitizeShortcuts(this.settings.shortcuts);
     this.autoPlayInterval = null;
     this.pageLeaveHandler = null;
   }
@@ -153,49 +155,23 @@ export class BasePage {
 
   setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
       if (
         !this.settings.enableKeyboardShortcuts ||
         !this.hasPlayer() ||
-        (e.target as HTMLElement | null)?.tagName === 'INPUT' ||
-        (e.target as HTMLElement | null)?.tagName === 'TEXTAREA' ||
-        (e.target as HTMLElement | null)?.tagName === 'MENU-BAR'
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.tagName === 'MENU-BAR' ||
+        target?.isContentEditable
       ) {
         return;
       }
 
-      // See https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values
-      switch (e.code) {
-        case 'Space':
-        case 'MediaPlayPause':
-          e.preventDefault();
-          this.togglePlayPause();
-          break;
-        case 'ArrowRight':
-          e.preventDefault();
-          this.fastForward();
-          break;
-        case 'ArrowLeft':
-          e.preventDefault();
-          this.rewind();
-          break;
-        case 'ArrowUp':
-        case 'MediaTrackPrevious':
-          e.preventDefault();
-          this.prevSong();
-          break;
-        case 'ArrowDown':
-        case 'MediaTrackNext':
-          e.preventDefault();
-          this.nextSong();
-          break;
-        case 'KeyW':
-          e.preventDefault();
-          this.addToWishlist();
-          break;
-        case 'Enter':
-          e.preventDefault();
-          this.openCurrentTrack();
-          break;
+      const action = findShortcutAction(this.settings.shortcuts, e);
+      if (action) {
+        e.preventDefault();
+        this[action]();
       }
     });
   }

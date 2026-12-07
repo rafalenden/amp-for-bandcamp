@@ -37,3 +37,64 @@ test('popup saves settings and restores them after reopening', async ({
   await expect(popup.locator('#keyboardShortcutsSection')).toBeVisible();
   await expect(reopened.getByRole('alert')).toHaveCount(0);
 });
+
+test('clicking a shortcut records a new key for it', async ({ extension }) => {
+  const popup = await extension.openPopup();
+  const key = (action: string) =>
+    popup.getByRole('button', { name: `Change shortcut for ${action}` });
+  const reset = popup.getByRole('button', { name: 'Reset' });
+  await expect(key('Play/pause')).toBeEnabled();
+  await expect(reset).toBeHidden();
+
+  // Escape leaves the shortcut as it was.
+  await key('Play/pause').click();
+  await expect(popup.getByRole('status')).toHaveText(/Press a key/);
+  await key('Play/pause').press('Escape');
+  await expect(popup.getByRole('status')).toBeHidden();
+  await expect(key('Play/pause')).toHaveText('space');
+
+  await key('Play/pause').click();
+  await key('Play/pause').press('p');
+  await expect(key('Play/pause')).toHaveText('p');
+  await expect(popup.getByRole('status')).toBeHidden();
+
+  // A key that another action has is swapped with this one's.
+  await key('Add track to wishlist').click();
+  await key('Add track to wishlist').press('p');
+  await expect(key('Add track to wishlist')).toHaveText('p');
+  await expect(key('Play/pause')).toHaveText('w');
+
+  // Space is recorded, instead of pressing the button a second time.
+  await key('Next track').click();
+  await key('Next track').press('Space');
+  await expect(key('Next track')).toHaveText('space');
+  await expect(popup.getByRole('status')).toBeHidden();
+
+  // Modifiers are part of a shortcut, and are named as the system names them.
+  await key('Seek forward').click();
+  await key('Seek forward').press('Shift+ArrowRight');
+  await expect(key('Seek forward')).toHaveText(/^(⇧→|shift\+→)$/);
+
+  const reopened = await extension.openPopup();
+  await expect(reopened.locator('#keyboardShortcutsSection dt')).toHaveText([
+    'w',
+    '↑',
+    'space',
+    /^(⇧→|shift\+→)$/,
+    '←',
+    'p',
+    'enter',
+  ]);
+
+  await reset.click();
+  await expect(reopened.locator('#keyboardShortcutsSection dt')).toHaveText([
+    'space',
+    '↑',
+    '↓',
+    '→',
+    '←',
+    'w',
+    'enter',
+  ]);
+  await expect(reset).toBeHidden();
+});

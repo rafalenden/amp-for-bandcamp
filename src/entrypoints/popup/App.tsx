@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import {
   DEFAULT_SETTINGS,
@@ -7,6 +7,18 @@ import {
   type Settings,
   type SettingsChanges,
 } from '../../constants';
+import {
+  DEFAULT_SHORTCUTS,
+  SHORTCUT_ACTIONS,
+  assignShortcut,
+  detectPlatform,
+  formatShortcut,
+  isDefaultShortcuts,
+  sanitizeShortcuts,
+  shortcutFromEvent,
+  type ShortcutAction,
+  type Shortcuts,
+} from '../../shortcuts';
 
 const toggles = [
   [
@@ -25,15 +37,7 @@ const toggles = [
   ],
 ] as const;
 
-const shortcuts = [
-  ['space', 'Play/pause'],
-  ['↑', 'Previous track'],
-  ['↓', 'Next track'],
-  ['→', 'Seek forward'],
-  ['←', 'Seek backward'],
-  ['w', 'Add track to wishlist'],
-  ['enter', 'Open track in a new tab'],
-];
+const platform = detectPlatform();
 
 function SpeakerIcon({ silent }: { silent: boolean }) {
   return (
@@ -61,6 +65,125 @@ function SpeakerIcon({ silent }: { silent: boolean }) {
   );
 }
 
+/**
+ * A counterclockwise arrow in a circle. It is drawn to match the help icon
+ * (`.settings-help`): 14px across, with a ring that is 1px wide.
+ */
+function ResetIcon() {
+  const stroke = 24 / 14;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r={12 - stroke / 2} />
+      <path d="M7.05 12a4.95 4.95 0 1 0 4.95-4.95 5.36 5.36 0 0 0-3.71 1.51L7.05 9.8" />
+      <path d="M7.05 7.05V9.8H9.8" />
+    </svg>
+  );
+}
+
+/**
+ * The shortcuts, each on a keycap that is a button: clicking one records the
+ * next key press as its new shortcut.
+ */
+function ShortcutList({
+  shortcuts,
+  onChange,
+}: {
+  shortcuts: Shortcuts;
+  onChange: (shortcuts: Shortcuts) => void;
+}) {
+  const [recording, setRecording] = useState<ShortcutAction | null>(null);
+  // The key whose release is still to come after it was recorded.
+  const recordedCode = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Tab moves the focus on, which ends the recording.
+      if (event.key === 'Tab') return;
+      // Keep the key from doing anything else: Space would press the keycap
+      // again, and Escape would close the popup.
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        setRecording(null);
+        return;
+      }
+      // A held Enter that started the recording is not the new shortcut.
+      if (event.repeat) return;
+      const shortcut = shortcutFromEvent(event);
+      if (!shortcut) return;
+      recordedCode.current = event.code;
+      onChange(assignShortcut(shortcuts, recording, shortcut));
+      setRecording(null);
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [recording, shortcuts, onChange]);
+
+  // A button is pressed when Space is released over it, so the release of a
+  // recorded Space must not start the next recording.
+  useEffect(() => {
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== recordedCode.current) return;
+      event.preventDefault();
+      recordedCode.current = null;
+    };
+    document.addEventListener('keyup', onKeyUp, true);
+    return () => document.removeEventListener('keyup', onKeyUp, true);
+  }, []);
+
+  return (
+    <>
+      <dl>
+        {SHORTCUT_ACTIONS.map(([action, description]) => {
+          const label = formatShortcut(shortcuts[action], platform);
+          const active = recording === action;
+          return (
+            <Fragment key={action}>
+              <dt>
+                <button
+                  type="button"
+                  className="shortcut-key"
+                  aria-pressed={active}
+                  aria-label={`Change shortcut for ${description}, now ${label}`}
+                  title="Click to change"
+                  onClick={(event) => {
+                    // Safari and Firefox on macOS do not focus a clicked
+                    // button, and the recording ends when it loses focus.
+                    event.currentTarget.focus();
+                    setRecording(active ? null : action);
+                  }}
+                  onBlur={() => setRecording(null)}
+                >
+                  <kbd>{label}</kbd>
+                </button>
+              </dt>
+              <dd>
+                {active ? (
+                  <em role="status">Press a key, or esc to cancel</em>
+                ) : (
+                  description
+                )}
+              </dd>
+            </Fragment>
+          );
+        })}
+      </dl>
+      <p className="shortcuts-footer">Click a key to change it.</p>
+    </>
+  );
+}
+
 export function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -77,7 +200,10 @@ export function App() {
       .get(DEFAULT_SETTINGS)
       .then((items) => {
         if (active) {
-          setSettings(items as Settings);
+          setSettings({
+            ...(items as Settings),
+            shortcuts: sanitizeShortcuts(items.shortcuts),
+          });
           setLoaded(true);
         }
       })
@@ -195,17 +321,25 @@ export function App() {
       </fieldset>
       {settings.enableKeyboardShortcuts && (
         <fieldset className="shortcuts" id="keyboardShortcutsSection">
-          <legend>Keyboard Shortcuts</legend>
-          <dl>
-            {shortcuts.map(([key, description]) => (
-              <Fragment key={key}>
-                <dt>
-                  <kbd>{key}</kbd>
-                </dt>
-                <dd>{description}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <legend>
+            Keyboard Shortcuts
+            {!isDefaultShortcuts(settings.shortcuts) && (
+              <button
+                type="button"
+                id="resetShortcuts"
+                className="shortcuts-reset"
+                aria-label="Reset shortcuts"
+                title="Reset shortcuts"
+                onClick={() => update({ shortcuts: DEFAULT_SHORTCUTS })}
+              >
+                <ResetIcon />
+              </button>
+            )}
+          </legend>
+          <ShortcutList
+            shortcuts={settings.shortcuts}
+            onChange={(shortcuts) => update({ shortcuts })}
+          />
         </fieldset>
       )}
     </>

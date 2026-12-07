@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { DEFAULT_SHORTCUTS } from '../src/shortcuts';
 import { test, expect } from './fixtures';
 import {
   FIXTURE_ORIGIN,
@@ -116,6 +117,63 @@ test('shortcuts can be disabled and are ignored while typing', async ({
   await page.getByRole('textbox', { name: 'Notes' }).blur();
   await page.keyboard.press('Space');
   await expect.poll(() => isPaused(page)).toBe(false);
+});
+
+test('changed shortcuts replace the defaults and must match exactly', async ({
+  context,
+  page,
+  extension,
+}) => {
+  await setSettings(context, {
+    shortcuts: {
+      ...DEFAULT_SHORTCUTS,
+      togglePlayPause: {
+        ...DEFAULT_SHORTCUTS.togglePlayPause,
+        code: 'KeyP',
+        key: 'p',
+      },
+      fastForward: {
+        ...DEFAULT_SHORTCUTS.fastForward,
+        code: 'KeyF',
+        key: 'F',
+        shift: true,
+      },
+    },
+  });
+  await serveFixture(context, ALBUM);
+  await openAlbum(page);
+
+  // The old key no longer plays, and the new one does not with a modifier.
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Alt+p');
+  await page.waitForTimeout(300);
+  expect(await isPaused(page)).toBe(true);
+  await page.keyboard.press('p');
+  await expect.poll(() => isPaused(page)).toBe(false);
+
+  let before = await currentTime(page);
+  await page.keyboard.press('f');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  expect(await currentTime(page)).toBeLessThan(before + 5);
+  await page.keyboard.press('Shift+F');
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 29);
+
+  // Anything stored that is not a shortcut falls back to the default key.
+  await extension.setStorage({
+    shortcuts: { togglePlayPause: 'p', fastForward: { code: 7 } },
+  });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('p');
+  await page.waitForTimeout(300);
+  expect(await isPaused(page)).toBe(false);
+  await page.keyboard.press('Space');
+  await expect.poll(() => isPaused(page)).toBe(true);
+  await page.keyboard.press('Space');
+  await expect.poll(() => isPaused(page)).toBe(false);
+  before = await currentTime(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 29);
 });
 
 test('volume applies to audio players added later', async ({

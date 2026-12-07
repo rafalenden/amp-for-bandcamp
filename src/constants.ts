@@ -1,3 +1,5 @@
+import { DEFAULT_SHORTCUTS, sanitizeShortcuts } from './shortcuts';
+
 export const MAX_SEEK_DURATION = 120;
 
 export const DEFAULT_SETTINGS = {
@@ -10,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   volume: 100,
   muted: false,
   showBpm: true,
+  shortcuts: DEFAULT_SHORTCUTS,
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;
@@ -26,7 +29,9 @@ export function mergeSettings(
     const change = changes[key];
     if (!change) continue;
     const value = change.newValue ?? DEFAULT_SETTINGS[key];
-    if (typeof value === typeof DEFAULT_SETTINGS[key]) {
+    if (key === 'shortcuts') {
+      next.shortcuts = sanitizeShortcuts(value);
+    } else if (typeof value === typeof DEFAULT_SETTINGS[key]) {
       Object.assign(next, { [key]: value });
     }
   }

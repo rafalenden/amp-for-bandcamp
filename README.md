@@ -34,6 +34,8 @@ Everything is configured from the extension popup.
 | <kbd>W</kbd> | Add track to wishlist |
 | <kbd>Enter</kbd> | Open track in a new tab |
 
+These are the defaults. To change one, click it in the extension popup and press the new key, alone or with modifiers such as <kbd>Shift</kbd> or <kbd>Ctrl</kbd>; a key that another action already has is swapped with it, and the reset button beside the heading brings the defaults back.
+
 The seek duration is configurable from 5 to 120 seconds (30 by default). The keyboard's media keys for play/pause and next/previous track work too. Shortcuts are available on album and track pages, the feed, collection, discover, the homepage player, Bandcamp Radio, Bandcamp Daily articles and live listening pages. In a radio show, the previous and next track keys jump between the tracks of the show. In a Daily article they move on to the article's next or previous release at the ends of one, and the keys keep scrolling the article until you start one of its players.
 
 ## Development and building

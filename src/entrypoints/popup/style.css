@@ -104,9 +104,35 @@ fieldset:not(:last-child) {
   background: var(--system-fill-color-hover);
 }
 
+/* The reset button sits beside the heading. */
+.shortcuts legend {
+  display: flex;
+  align-items: center;
+  gap: var(--system-spacing-sm);
+}
+
+/* Only its icon shows, without a bezel; it looks and reacts like the help icon. */
+.shortcuts-reset {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  /* Negative block margin keeps the heading as tall as it is without it. */
+  margin: -2px 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+.shortcuts-reset:hover {
+  background: var(--system-fill-color-hover);
+}
+
 .shortcuts dl {
   display: grid;
-  grid-template-columns: 56px 1fr;
+  /* The descriptions line up after the widest shortcut. */
+  grid-template-columns: max-content 1fr;
   gap: var(--system-spacing-sm);
   align-items: center;
   margin: 0;
@@ -117,12 +143,54 @@ fieldset:not(:last-child) {
   margin: 0;
 }
 
-/* Keycaps share one width and use the UI font, like shortcuts in native menus. */
+/* Single keys share one width; a shortcut with modifiers is as wide as it
+   needs to be, without stretching the others. */
+.shortcuts dt {
+  justify-self: start;
+  min-width: 56px;
+}
+
+/* Each keycap is a button that records a new shortcut; only the keycap shows. */
+.shortcut-key {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--system-spacing-xs);
+  background: transparent;
+  color: inherit;
+}
+
+/* Keycaps use the UI font, like shortcuts in native menus. */
 .shortcuts kbd {
   display: block;
   font-family: inherit;
   text-align: center;
+  white-space: nowrap;
   /* Keep keycaps about as tall as the description text beside them. */
   padding-block: 2px;
   line-height: 1.2;
+}
+
+.shortcut-key:hover kbd {
+  background-color: var(--system-fill-color-hover);
+}
+
+/* Waiting for the new key. */
+.shortcut-key[aria-pressed='true'] kbd {
+  border-color: var(--system-accent-color);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--system-accent-color) 35%, transparent);
+}
+
+.shortcuts dd em {
+  color: var(--system-text-color-muted);
+}
+
+.shortcuts-footer {
+  margin: var(--system-spacing-sm) 0 0;
+  color: var(--system-text-color-muted);
+  font-size: var(--system-font-size-sm);
 }
