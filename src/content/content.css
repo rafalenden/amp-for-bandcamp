@@ -54,6 +54,24 @@
 }
 
 /*
+ * The player at the bottom of the collection and feed pages keeps 80px for
+ * the time, and leaves what the time does not fill to its right. With the
+ * chip the time outgrows that room: it would move right to the end of the
+ * bar, and under a long title wrap onto a second line. So the time always
+ * ends at the end of the bar, on one line, and only the title gives way.
+ */
+.carousel-player .pos-dur {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Keeps a title that is cut short off the chip. */
+.carousel-player .pos-dur .bpm-display {
+  margin-left: 0.6em;
+}
+
+/*
  * The bar at the bottom of discover and the homepage spaces its own items,
  * and its slider takes the room that is left. The chip keeps its place while
  * a track is analysed, so the slider does not change length when it is done.
