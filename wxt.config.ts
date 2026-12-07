@@ -40,7 +40,12 @@ export default defineConfig({
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {
-            gecko: { id: 'amp-for-bandcamp@enden.com' },
+            gecko: {
+              id: 'amp-for-bandcamp@enden.com',
+              // The extension sends nothing anywhere: settings stay in
+              // browser storage and the only requests go to Bandcamp itself.
+              data_collection_permissions: { required: ['none'] },
+            },
           },
         }
       : browser === 'safari'
