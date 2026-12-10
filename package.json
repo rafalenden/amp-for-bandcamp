@@ -42,9 +42,9 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
-    "@playwright/test": "^1.52.0",
+    "@playwright/test": "^1.65.2",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^11.0.1",
     "@types/node": "^22.20.3",
@@ -53,7 +53,7 @@
     "@wxt-dev/module-react": "^1.2.2",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "husky": "^9.1.7",
-    "prettier": "^3.6.2",
+    "prettier": "^3.10.2",
     "semantic-release": "^25.0.9",
     "typescript": "^7.0.2",
     "wxt": "^0.21.4"
