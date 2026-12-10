@@ -253,7 +253,7 @@ bundle exec fastlane deliver download_screenshots --platform osx -u <your Apple 
 
 This fills `fastlane/metadata/<language>/` with one text file per field (`description.txt`, `keywords.txt`, `promotional_text.txt`...) and `fastlane/screenshots/<language>/` with the images. Commit them. To change the description or a screenshot, edit or replace the file and commit it; the next release uploads it. A field or screenshot folder that is not in the repository is left as it is on App Store Connect.
 
-Apple ties the listing to a version, so a change to the listing alone still needs a release. Commit it as a fix, for example `fix(store): update the screenshots`, and run the Release workflow.
+Apple ties the listing to a version, so a change to the listing alone still needs a release. Commit it as a fix, for example `fix(store): update the screenshots`, and run the Release workflow. Commits with the `store` scope cause a release but are left out of the release notes and of "What's New"; a release made only of them says "Bug fixes and improvements." on the App Store.
 
 To check the listing in App Store Connect before it goes to review, set the repository variable `APPLE_SUBMIT_FOR_REVIEW` to `false`. The workflow then uploads the listing, attaches the build and leaves "Submit for Review" to you.
 

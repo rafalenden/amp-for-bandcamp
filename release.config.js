@@ -5,12 +5,38 @@
 //   feat:               -> minor
 //   BREAKING CHANGE     -> major
 // Other types (chore, docs, test, ci, refactor...) do not cause a release.
+
+// The release notes, which also become "What's New" on the App Store, list the
+// changes to the extension. A change to a store listing (`fix(store):`) needs
+// a release to reach the store but says nothing to users, so it is left out.
+// The first entry that matches a commit's type and scope decides.
+//
+// The preset (conventional-changelog-conventionalcommits) stays on version 9
+// for as long as the notes generator renders with conventional-changelog-writer
+// 8: version 10 of the preset refuses to work with that writer.
+export const releaseNotesGenerator = [
+  '@semantic-release/release-notes-generator',
+  {
+    preset: 'conventionalcommits',
+    presetConfig: {
+      types: [
+        { type: 'feat', scope: 'store', hidden: true },
+        { type: 'fix', scope: 'store', hidden: true },
+        { type: 'feat', section: 'Features' },
+        { type: 'fix', section: 'Bug Fixes' },
+        { type: 'perf', section: 'Performance Improvements' },
+        { type: 'revert', section: 'Reverts' },
+      ],
+    },
+  },
+];
+
 export default {
   branches: ['main'],
   tagFormat: 'v${version}',
   plugins: [
     '@semantic-release/commit-analyzer',
-    '@semantic-release/release-notes-generator',
+    releaseNotesGenerator,
     [
       '@semantic-release/exec',
       {

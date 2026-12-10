@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import semanticRelease from 'semantic-release';
+import { releaseNotesGenerator } from '../release.config.js';
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -39,10 +40,7 @@ if (branch !== 'main')
 // Only the plugins that read the commits: nothing is prepared or published.
 const result = await semanticRelease({
   dryRun: true,
-  plugins: [
-    '@semantic-release/commit-analyzer',
-    '@semantic-release/release-notes-generator',
-  ],
+  plugins: ['@semantic-release/commit-analyzer', releaseNotesGenerator],
 });
 
 if (!result)
