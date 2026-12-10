@@ -297,31 +297,47 @@ for (const menubar of MENUBARS) {
     // On the way up the bar slides in, and the player with its lower edge.
     // Each frame has the bar's lower edge and the top of the player, as they
     // are drawn.
-    const frames = await bar.evaluate(
-      (element, name) =>
-        new Promise<[number, number][]>((resolve) => {
-          const pinned = document.querySelector('.inline_player')!;
-          const seen: [number, number][] = [];
-          const sample = () => {
-            setTimeout(() => {
-              seen.push([
-                Math.max(0, element.getBoundingClientRect().bottom),
-                pinned.getBoundingClientRect().top,
-              ]);
-              if (seen.length < 40) requestAnimationFrame(sample);
-              else resolve(seen);
-            });
-          };
-          element.setAttribute('class', name);
-          requestAnimationFrame(sample);
-        }),
-      menubar.shown,
-    );
-    for (const [barEdge, playerTop] of frames) {
-      expect(Math.abs(playerTop - barEdge)).toBeLessThanOrEqual(1);
+    const slideIn = () =>
+      bar.evaluate(
+        (element, name) =>
+          new Promise<[number, number][]>((resolve) => {
+            const pinned = document.querySelector('.inline_player')!;
+            const seen: [number, number][] = [];
+            const sample = () => {
+              setTimeout(() => {
+                seen.push([
+                  Math.max(0, element.getBoundingClientRect().bottom),
+                  pinned.getBoundingClientRect().top,
+                ]);
+                if (seen.length < 40) requestAnimationFrame(sample);
+                else resolve(seen);
+              });
+            };
+            element.setAttribute('class', name);
+            requestAnimationFrame(sample);
+          }),
+        menubar.shown,
+      );
+    // A busy machine can stall for longer than the slide takes and draw the
+    // bar only before and after it, so the bar slides in again until a frame
+    // has caught it part of the way.
+    let frames: [number, number][] = [];
+    const partWay = () =>
+      frames.some(([barEdge]) => barEdge > 0 && barEdge < menubar.height);
+    for (let attempt = 0; attempt < 5 && !partWay(); attempt++) {
+      if (attempt) {
+        await setMenubar(menubar.hidden);
+        await expect.poll(top).toBe(0);
+        await page.waitForTimeout(300);
+      }
+      frames = await slideIn();
+      for (const [barEdge, playerTop] of frames) {
+        expect(Math.abs(playerTop - barEdge)).toBeLessThanOrEqual(1);
+      }
     }
     expect(
-      frames.some(([barEdge]) => barEdge > 0 && barEdge < menubar.height),
+      partWay(),
+      `no frame part of the way: ${JSON.stringify(frames)}`,
     ).toBe(true);
     expect(await top()).toBe(menubar.height);
     // The bar's menus open over the player.
