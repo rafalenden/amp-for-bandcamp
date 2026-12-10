@@ -17,7 +17,7 @@ export type BpmPlayer = {
 /**
  * Shows the BPM of whichever track a page's player has loaded. Only that
  * track is analysed, one at a time, and results are kept for the page's
- * lifetime.
+ * lifetime. A page with more than one player has a display for each.
  */
 export class BpmDisplay {
   /** Results by `bpmTrackKey`. */
@@ -26,6 +26,7 @@ export class BpmDisplay {
   private key: string | null = null;
   private value: number | null = null;
   private analysis?: AbortController;
+  private element?: HTMLElement;
 
   constructor(private player: BpmPlayer) {
     // Media events do not bubble; capturing on the document sees them all.
@@ -83,18 +84,22 @@ export class BpmDisplay {
   /** The player may have been redrawn since, so this finds its place again. */
   private render() {
     const container = this.player.getContainer();
-    let element = document.querySelector<HTMLElement>('.bpm-display');
-    if (container && this.key && !container.contains(element)) {
-      element ??= document.createElement('span');
-      element.className = 'bpm-display';
-      if (this.player.getPosition() === 'start') container.prepend(element);
-      else container.appendChild(element);
+    if (container && this.key && !container.contains(this.element ?? null)) {
+      this.element ??= document.createElement('span');
+      this.element.className = 'bpm-display';
+      if (this.player.getPosition() === 'start') {
+        container.prepend(this.element);
+      } else {
+        container.appendChild(this.element);
+      }
     }
+    const element = this.element;
+    if (!element) return;
     // Where the time is a neighbour rather than the container, as in the bar
     // on discover and the homepage, the chip takes the time's colour from it.
     const time = container?.querySelector(':scope > .time');
-    if (element && time) element.style.color = getComputedStyle(time).color;
+    if (time) element.style.color = getComputedStyle(time).color;
     const text = this.value === null ? '' : `${this.value} BPM`;
-    if (element && element.textContent !== text) element.textContent = text;
+    if (element.textContent !== text) element.textContent = text;
   }
 }

@@ -1,4 +1,5 @@
-import type { Settings, SettingsChanges } from '../constants';
+import { BpmDisplay } from '../bpm/BpmDisplay';
+import { isStreamUrl, type Settings, type SettingsChanges } from '../constants';
 import { BasePage } from './BasePage';
 
 export class AlbumPage extends BasePage {
@@ -6,6 +7,10 @@ export class AlbumPage extends BasePage {
   _trackedAudios: Set<HTMLAudioElement>;
   private trackUrls?: Record<number, string>;
   private progressObserver?: MutationObserver;
+  /** Shows the BPM of a recommendation on its cover. */
+  private recommendationBpm?: BpmDisplay;
+  /** The recommendation whose BPM is shown. */
+  private bpmRecommendation: HTMLElement | null = null;
   constructor(settings: Partial<Settings> = {}) {
     super(settings);
     this.progressBarContainer = null;
@@ -62,6 +67,9 @@ export class AlbumPage extends BasePage {
     }
     if (changes.showProgressBar !== undefined) {
       this.setupProgressBar();
+    }
+    if (changes.showBpm !== undefined) {
+      this.recommendationBpm?.update();
     }
   }
 
@@ -248,6 +256,43 @@ export class AlbumPage extends BasePage {
         attributes: true,
         subtree: true,
       });
+    }
+    // The recommendations under the album play in a player of their own, so
+    // their BPM has its own place: on the cover of the one that is playing.
+    this.recommendationBpm = new BpmDisplay({
+      isEnabled: () => this.settings.showBpm,
+      getTrackUrl: () => this.getRecommendationTrackUrl(),
+      getContainer: () =>
+        this.getBpmRecommendation()?.querySelector<HTMLElement>(
+          '.album-art-container',
+        ) ?? null,
+      getPosition: () => 'end',
+    });
+  }
+
+  /**
+   * The recommendation that is playing. Bandcamp no longer marks it once it
+   * is paused, so it stays the one until the album itself plays again.
+   */
+  getBpmRecommendation() {
+    const playing = this.getPlayingRelatedTrack();
+    if (playing) {
+      this.bpmRecommendation = playing.closest('.recommended-album');
+    } else if (this.isPlaying()) {
+      this.bpmRecommendation = null;
+    }
+    return this.bpmRecommendation;
+  }
+
+  /** Bandcamp lists each recommendation's stream with it. */
+  getRecommendationTrackUrl() {
+    try {
+      const url: unknown = JSON.parse(
+        this.getBpmRecommendation()?.dataset.audiourl ?? '{}',
+      )['mp3-128'];
+      return typeof url === 'string' && isStreamUrl(url) ? url : null;
+    } catch {
+      return null;
     }
   }
 

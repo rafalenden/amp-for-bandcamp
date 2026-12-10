@@ -297,6 +297,97 @@ test('shows the BPM next to the time of the playing feed story', async ({
   await expect(page.locator('.bpm-display')).toHaveCount(1);
 });
 
+// The albums that Bandcamp recommends under an album. Each lists the stream of
+// one track, and they play in a player of their own, apart from the album's.
+const recommendation = (n: number) => `<li class="recommended-album"
+    data-audiourl='{"mp3-128":"${stream(n, 'a').replaceAll('&', '&amp;')}"}'>
+  <div class="album-art-container" style="position: relative; width: 120px; height: 120px">
+    <img class="album-art" alt="">
+    <div class="play-button"></div>
+  </div>
+</li>`;
+const RECOMMENDATIONS = `
+  <div class="inline_player"><span class="time">0:00</span></div>
+  <ul>${recommendation(1)}${recommendation(2)}</ul>
+  <audio id="album" preload="auto" src="/audio.wav"></audio>
+  <audio id="recommendations"></audio>`;
+
+test('shows the BPM of the playing recommendation on its cover', async ({
+  context,
+  page,
+  extension,
+}) => {
+  const requests: string[] = [];
+  await extension.routeAudio((url) => {
+    requests.push(url);
+    return {
+      contentType: 'audio/wav',
+      body: beatWav(url.includes('track_id=2') ? 150 : 120, 15),
+    };
+  });
+  await serveFixture(context, RECOMMENDATIONS);
+  await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+  // Bandcamp marks the cover of a recommendation only while it plays.
+  const mark = (n: number) =>
+    page
+      .locator('.album-art-container')
+      .evaluateAll(
+        (covers, current) =>
+          covers.forEach((cover, index) =>
+            cover.classList.toggle('playing', index + 1 === current),
+          ),
+        n,
+      );
+  const play = async (n: number) => {
+    await page.locator('#album').evaluate((audio: HTMLAudioElement) => {
+      audio.pause();
+    });
+    await mark(n);
+    await page.locator('#recommendations').evaluate(
+      (audio: HTMLAudioElement, url) => {
+        audio.src = url;
+      },
+      stream(n, 'a'),
+    );
+  };
+  const cover = (n: number) => page.locator('.album-art-container').nth(n - 1);
+  const bpm = (n: number) => cover(n).locator('.bpm-display');
+
+  // Nothing is downloaded until a recommendation plays.
+  await page.waitForTimeout(500);
+  await expect(page.locator('.bpm-display')).toHaveCount(0);
+  expect(requests).toEqual([]);
+
+  await play(1);
+  await expect(bpm(1)).toHaveText('120 BPM');
+  // In the lower right corner of the cover.
+  const art = (await cover(1).boundingBox())!;
+  const chip = (await bpm(1).boundingBox())!;
+  expect(art.x + art.width - (chip.x + chip.width)).toBe(5);
+  expect(art.y + art.height - (chip.y + chip.height)).toBe(5);
+
+  // The BPM follows playback to the next recommendation.
+  await play(2);
+  await expect(bpm(2)).toHaveText('150 BPM');
+  await expect(page.locator('.bpm-display')).toHaveCount(1);
+
+  // A paused recommendation keeps its BPM, also when the setting comes back.
+  await play(1);
+  await expect(bpm(1)).toHaveText('120 BPM');
+  await mark(0);
+  await setSettings(context, { showBpm: false });
+  await expect(bpm(1)).toBeEmpty();
+  await setSettings(context, { showBpm: true });
+  await expect(bpm(1)).toHaveText('120 BPM');
+  expect(requests).toEqual([stream(1, 'a'), stream(2, 'a')]);
+
+  // Once the album itself plays again, no recommendation shows a BPM.
+  await page.locator('#album').evaluate((audio: HTMLAudioElement) => {
+    return audio.play();
+  });
+  await expect(page.locator('.bpm-display')).toBeEmpty();
+});
+
 // A Daily article has a player per release, each with its own audio element
 // at the end of the page.
 const dailyPlayer = `<div class="mplayer player idle">

@@ -22,3 +22,16 @@ test('spacebar plays and pauses audio', async ({ page }) => {
   await page.keyboard.press('Space');
   await expect(page.locator('.playbutton:not(.playing)')).toBeVisible();
 });
+
+test('detects BPM of a recommendation on a real album page', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.goto('https://aimedrec.bandcamp.com/album/aimed-001');
+  await dismissCookieConsent(page);
+  const recommendation = page.locator('.recommended-album').first();
+  await recommendation.locator('.play-button').click();
+  await expect(
+    recommendation.locator('.album-art-container .bpm-display'),
+  ).toHaveText(/\d+ BPM/, { timeout: 45000 });
+});

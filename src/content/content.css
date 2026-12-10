@@ -54,6 +54,26 @@
 }
 
 /*
+ * On the cover of a recommendation under an album, in the corner across from
+ * Bandcamp's play button and in its colours. Clicks go through to the cover,
+ * which plays and pauses.
+ */
+.recommended-album .album-art-container .bpm-display {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+/*
  * The player at the bottom of the collection and feed pages keeps 80px for
  * the time, and leaves what the time does not fill to its right. With the
  * chip the time outgrows that room: it would move right to the end of the
