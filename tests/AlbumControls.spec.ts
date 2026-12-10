@@ -171,7 +171,10 @@ test('enter does not open a tab for album tracks', async ({
   expect(context.pages()).toHaveLength(pages);
 });
 
-test('sticky player uses the album theme colour', async ({ context, page }) => {
+test('sticky player uses the album theme colour on a page without a background', async ({
+  context,
+  page,
+}) => {
   await serveFixture(context, ALBUM);
   await page.goto(`${FIXTURE_ORIGIN}/album/test`);
 
@@ -180,6 +183,167 @@ test('sticky player uses the album theme colour', async ({ context, page }) => {
   await expect(player).toHaveCSS('background-color', 'rgb(17, 34, 51)');
   await expect(player).toHaveCSS('position', 'sticky');
 });
+
+test('sticky player has the background the page is shown in', async ({
+  context,
+  page,
+}) => {
+  // Bandcamp gives the album theme's colour to an element around the page.
+  await serveFixture(
+    context,
+    `<style>#pgBd { background: #fff; }</style>
+    <div id="pgBd"><div id="trackInfo">${ALBUM}</div></div>`,
+  );
+  await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+  const player = page.locator('.inline_player');
+  await expect(player).toHaveClass(/sticky/);
+  await expect(player).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+  // A dark mode restyles the page, and the player with it.
+  await page.addStyleTag({ content: '#pgBd { background: #1c1b33; }' });
+  await expect(player).toHaveCSS('background-color', 'rgb(28, 27, 51)');
+
+  await setSettings(context, { stickyPlayer: false });
+  await expect(player).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.amp-page-background')).toHaveCount(0);
+});
+
+// Bandcamp has two menu bars and shows a visitor one of them. Both scroll away
+// with the page, hide above the window on the way down, and slide back in,
+// fixed to the window, on the way up. They differ in everything else.
+const MENUBAR_PAGE = `
+  <style>
+    body { margin: 0; }
+    .inline_player { position: relative; margin-top: 300px; height: 50px; }
+    #trackInfoInner { height: 3000px; }
+  </style>
+  <div id="trackInfoInner">${ALBUM}</div>`;
+const MENUBARS = [
+  {
+    name: 'older',
+    html: `
+      <style>
+        #menubar-wrapper { position: relative; z-index: 200; height: 53px; }
+        #menubar-vm {
+          position: absolute; top: 0; width: 100%; height: 53px;
+          background: #fff; transition: top .25s ease-out;
+        }
+        #menubar-vm.hide { top: -106px; }
+        #menubar-vm.fixed { position: fixed; }
+      </style>
+      <div id="menubar-wrapper"><div id="menubar-vm" data-bar></div></div>`,
+    height: 53,
+    away: 'hide',
+    shown: 'fixed',
+    hidden: 'fixed hide',
+  },
+  {
+    name: 'newer',
+    // In a shadow root, as Bandcamp's own component has it.
+    html: `
+      <style>menu-bar { display: block; height: 60px; }</style>
+      <menu-bar></menu-bar>
+      <script>
+        document.querySelector('menu-bar').attachShadow({ mode: 'open' })
+          .innerHTML = \`
+            <style>
+              .menu-bar {
+                position: relative; height: 60px; z-index: 420;
+                background: #fff;
+              }
+              .fixed-show, .fixed-hide { position: fixed; inset: 0 0 auto; }
+              .animate-position { transition: top .2s ease-out; }
+              .fixed-hide { top: -60px; }
+            </style>
+            <header class="menu-bar" data-bar></header>\`;
+      </script>`,
+    height: 60,
+    away: 'menu-bar fixed-hide animate-position',
+    shown: 'menu-bar fixed-show animate-position',
+    hidden: 'menu-bar fixed-hide animate-position',
+  },
+];
+
+for (const menubar of MENUBARS) {
+  test(`sticky player keeps to the top of the window, below the ${menubar.name} menu bar`, async ({
+    context,
+    page,
+  }) => {
+    await serveFixture(context, menubar.html + MENUBAR_PAGE);
+    await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+    const player = page.locator('.inline_player');
+    // Playwright's locators see into the shadow root.
+    const bar = page.locator('[data-bar]');
+    const top = async () => (await player.boundingBox())!.y;
+    const edge = async () => {
+      const box = (await bar.boundingBox())!;
+      return box.y + box.height;
+    };
+    const setMenubar = (className: string) =>
+      bar.evaluate((element, name) => {
+        element.setAttribute('class', name);
+      }, className);
+    await expect(player).toHaveClass(/sticky/);
+    const start = await top();
+    expect(start).toBe(menubar.height + 300);
+
+    // On the way down the bar is gone, and nothing is left above the player.
+    await setMenubar(menubar.away);
+    await page.evaluate(() => scrollTo(0, 1000));
+    await expect.poll(top).toBe(0);
+    await expect.poll(edge).toBeLessThanOrEqual(0);
+    await page.waitForTimeout(300);
+
+    // On the way up the bar slides in, and the player with its lower edge.
+    // Each frame has the bar's lower edge and the top of the player, as they
+    // are drawn.
+    const frames = await bar.evaluate(
+      (element, name) =>
+        new Promise<[number, number][]>((resolve) => {
+          const pinned = document.querySelector('.inline_player')!;
+          const seen: [number, number][] = [];
+          const sample = () => {
+            setTimeout(() => {
+              seen.push([
+                Math.max(0, element.getBoundingClientRect().bottom),
+                pinned.getBoundingClientRect().top,
+              ]);
+              if (seen.length < 40) requestAnimationFrame(sample);
+              else resolve(seen);
+            });
+          };
+          element.setAttribute('class', name);
+          requestAnimationFrame(sample);
+        }),
+      menubar.shown,
+    );
+    for (const [barEdge, playerTop] of frames) {
+      expect(Math.abs(playerTop - barEdge)).toBeLessThanOrEqual(1);
+    }
+    expect(
+      frames.some(([barEdge]) => barEdge > 0 && barEdge < menubar.height),
+    ).toBe(true);
+    expect(await top()).toBe(menubar.height);
+    // The bar's menus open over the player.
+    expect(
+      await page.evaluate(
+        (y) =>
+          !!document.elementFromPoint(100, y)?.closest('#menubar-vm, menu-bar'),
+        menubar.height - 1,
+      ),
+    ).toBe(true);
+
+    await setMenubar(menubar.hidden);
+    await expect.poll(top).toBe(0);
+
+    // Unpinned, the player scrolls away with the page whatever the bar does.
+    await setSettings(context, { stickyPlayer: false });
+    await expect(player).not.toHaveClass(/sticky/);
+    await setMenubar(menubar.shown);
+    await page.waitForTimeout(400);
+    expect(await top()).toBe(start - 1000);
+  });
+}
 
 test('sticky player and progress bar can be disabled before loading', async ({
   context,

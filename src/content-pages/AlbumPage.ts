@@ -7,6 +7,10 @@ export class AlbumPage extends BasePage {
   _trackedAudios: Set<HTMLAudioElement>;
   private trackUrls?: Record<number, string>;
   private progressObserver?: MutationObserver;
+  /** Stops the pinned player following the menu bar. */
+  private unfollowMenubar?: () => void;
+  /** The pinned player and what passes the page's background on to it. */
+  private pageBackground: HTMLElement[] = [];
   /** Shows the BPM of a recommendation on its cover. */
   private recommendationBpm?: BpmDisplay;
   /** The recommendation whose BPM is shown. */
@@ -175,26 +179,124 @@ export class AlbumPage extends BasePage {
       return;
     }
 
+    this.unfollowMenubar?.();
+    this.unfollowMenubar = undefined;
+    for (const element of this.pageBackground) {
+      element.classList.remove('amp-page-background');
+    }
+    this.pageBackground = [];
+    player.style.removeProperty('background-color');
     if (!this.settings.stickyPlayer) {
       player.classList.remove('sticky');
       return;
     }
 
     player.classList.add('sticky');
+    this.followMenubar(player);
+    this.matchPageBackground(player);
+  }
 
-    const styleElement = document.getElementById('custom-design-rules-style');
-    if (styleElement) {
-      try {
-        const designData = JSON.parse(
-          styleElement.getAttribute('data-design') ?? '{}',
-        );
-        if (designData.body_color) {
-          player.style.backgroundColor = `#${designData.body_color}`;
+  /**
+   * The pinned player covers the page that scrolls under it, so it needs the
+   * page's background. Bandcamp gives that to an element further up, and the
+   * player and everything in between inherit it from there. That way it stays
+   * the colour the page is shown in, also when a dark mode restyles it.
+   */
+  private matchPageBackground(player: HTMLElement) {
+    const path = [player];
+    for (let parent = player.parentElement; parent;) {
+      const color = getComputedStyle(parent).backgroundColor;
+      if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') {
+        this.pageBackground = path;
+        for (const element of path) {
+          element.classList.add('amp-page-background');
         }
-      } catch (e) {
-        console.error('[amp-for-bandcamp] Error parsing design data:', e);
+        return;
       }
+      path.push(parent);
+      parent = parent.parentElement;
     }
+    // A page without a background of its own: the album theme has the colour.
+    try {
+      const design = JSON.parse(
+        document.getElementById('custom-design-rules-style')?.dataset.design ??
+          '{}',
+      );
+      if (design.body_color) {
+        player.style.backgroundColor = `#${design.body_color}`;
+      }
+    } catch (e) {
+      console.error('[amp-for-bandcamp] Error parsing design data:', e);
+    }
+  }
+
+  /**
+   * Bandcamp has two menu bars and shows a visitor one of them: the older one
+   * in the page, the newer one in a component of its own.
+   */
+  private getMenubars() {
+    return [
+      document.querySelector('#menubar-vm'),
+      document.querySelector('header.menu-bar'),
+      document
+        .querySelector('menu-bar')
+        ?.shadowRoot?.querySelector('header.menu-bar'),
+    ].filter((bar): bar is Element => !!bar);
+  }
+
+  /**
+   * The menu bar leaves on the way down the page and slides back in, fixed to
+   * the window, on the way up. The pinned player stays below its lower edge,
+   * which is measured in every frame while the bar may be moving: its height,
+   * its speed and how far it hides differ between the two bars.
+   */
+  private followMenubar(player: HTMLElement) {
+    let frame = 0;
+    let until = 0;
+    let bottom = -1;
+    let bars: Element[] = [];
+    const follow = () => {
+      until = performance.now() + 500;
+      frame ||= requestAnimationFrame(step);
+    };
+    // The bar changes a moment after the scrolling that causes it.
+    const observer = new MutationObserver(follow);
+    const step = () => {
+      const found = this.getMenubars();
+      if (
+        found.length !== bars.length ||
+        found.some((bar, index) => bar !== bars[index])
+      ) {
+        bars = found;
+        observer.disconnect();
+        for (const bar of bars) {
+          observer.observe(bar, {
+            attributes: true,
+            attributeFilter: ['class'],
+          });
+        }
+      }
+      const edge = Math.max(
+        0,
+        ...bars.map((bar) => bar.getBoundingClientRect().bottom),
+      );
+      if (edge !== bottom) {
+        bottom = edge;
+        until = performance.now() + 500;
+        player.style.setProperty('--amp-menubar-bottom', `${edge}px`);
+      }
+      frame = performance.now() < until ? requestAnimationFrame(step) : 0;
+    };
+    window.addEventListener('scroll', follow, { passive: true });
+    window.addEventListener('resize', follow);
+    follow();
+    this.unfollowMenubar = () => {
+      window.removeEventListener('scroll', follow);
+      window.removeEventListener('resize', follow);
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      player.style.removeProperty('--amp-menubar-bottom');
+    };
   }
 
   getPlayingRelatedTrack() {

@@ -109,8 +109,23 @@
   content: '000 BPM';
 }
 
-.sticky {
+/*
+ * The pinned player keeps to the top of the window, and to the lower edge of
+ * Bandcamp's menu bar while that is in the window. The bar leaves on the way
+ * down the page and slides back in on the way up; the content script measures
+ * its edge as it moves, so the two move as one.
+ */
+.inline_player.sticky {
   position: sticky !important;
-  top: 55px;
-  z-index: 200;
+  top: var(--amp-menubar-bottom, 0px);
+  /* Under the menu bar and its menus, which have 200 or more. */
+  z-index: 199;
+}
+
+/*
+ * The pinned player and the elements between it and the one that has the
+ * page's background: each takes the background of the one above it.
+ */
+.amp-page-background {
+  background-color: inherit !important;
 }
