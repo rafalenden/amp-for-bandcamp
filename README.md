@@ -105,7 +105,7 @@ After finishing the "build" step from the above, you can now proceed to the inst
 
 ## Testing
 
-The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home, radio, Daily and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The album, collection, discover, homepage, radio and Daily smoke tests also visit real Bandcamp pages and require network access.
+The extension uses [Playwright](https://playwright.dev/) for end-to-end testing. The local tests serve small HTML fixtures that mimic Bandcamp's album, feed, collection, discover, home, radio, Daily and live pages, so they run offline. They cover keyboard shortcuts, seeking, volume, auto-play, progress bars, the sticky player, leave warnings, popup settings, BPM detection and the background audio download. The live tests visit real Bandcamp album, collection, discover, homepage, radio and Daily pages instead, to notice when Bandcamp changes its pages; they require network access (see [Live tests](#live-tests)).
 
 ### Security and performance
 
@@ -132,6 +132,8 @@ On your machine the tests run in Chromium only. GitHub Actions runs them in Chro
 npx playwright install firefox webkit
 TEST_BROWSERS=firefox,webkit npm test
 ```
+
+The tests play audio. Chromium and Firefox run muted, in a way that the page does not notice; Playwright's WebKit has no such switch, so its tests can be heard.
 
 Playwright can only load an extension into Chromium, so each browser gets it in its own way (see [`tests/browsers`](tests/browsers)):
 
@@ -163,6 +165,12 @@ npm run test:ui
 # Run tests in debug mode
 npm run test:debug
 ```
+
+### Live tests
+
+`npm run test:live` runs the tests that visit real Bandcamp pages: playback and the keyboard shortcuts on album, collection, discover, homepage, radio and Daily pages, plus the BPM display, the progress bar, the pinned album player and the volume. Bandcamp sometimes answers an automated browser with a CAPTCHA; the tests of that page are then skipped, so check the number of skipped tests too.
+
+On GitHub the [Live tests workflow](.github/workflows/live.yml) runs `npm run test:live` in Chromium on every push and pull request, and once a day, since Bandcamp changes without a push here. It is apart from the Test workflow, so a release never waits on Bandcamp. A run that skipped tests says so in a warning on its summary page.
 
 ### Testing in Safari
 
@@ -272,4 +280,4 @@ In Xcode Cloud, configure the Safari project's workflow with a tag-change start 
 
 `npm run ci` checks TypeScript, builds all three browser bundles, and runs the local integration tests. BPM tests use synthetic audio to check detection, responsiveness, cancellation, caching, and error cleanup. The GitHub Actions workflow runs this command in three jobs, one each for Chromium, Firefox and WebKit, after installing npm dependencies and that job's Playwright browser. A separate job runs `npm run test:audit`.
 
-`npm run test:live` runs the separate smoke tests against the real Bandcamp album, collection, discover, home, radio and Daily pages. `npm test` runs all tests. These tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site; offline CI runs the local integration tests.
+`npm run test:live` runs the separate [live tests](#live-tests) against real Bandcamp pages. `npm test` runs all tests. The live tests dismiss Bandcamp’s cookie dialog before checking playback and require access to the live site, so they run in a workflow of their own; the Test workflow runs the local integration tests.

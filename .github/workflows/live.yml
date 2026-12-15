@@ -1,0 +1,55 @@
+name: Live tests
+
+# The tests that visit real Bandcamp pages (`npm run test:live`), to notice
+# when Bandcamp changes its pages. They are apart from the Test workflow so
+# that the Release workflow, which runs that one, never waits on Bandcamp.
+#
+# They run once a day as well, because Bandcamp changes without a push here.
+# One browser is enough to see a change in Bandcamp's pages, and asks less of
+# Bandcamp than three.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+  - cron: '17 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live tests (chromium)
+    runs-on: ubuntu-latest
+    env:
+      TEST_BROWSERS: chromium
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22.x
+        cache: 'npm'
+    - run: npm ci
+    - run: npx playwright install --with-deps chromium
+    # A test that fails on a slow answer from Bandcamp gets two more tries.
+    - run: npm run test:live -- --retries=2 --reporter=list,json
+      env:
+        PLAYWRIGHT_JSON_OUTPUT_NAME: .playwright/live.json
+    # A skipped test passes, so a run in which Bandcamp answered with CAPTCHAs
+    # would look like one in which all is well.
+    - name: Warn about skipped tests
+      if: always()
+      run: |
+        skipped=$(jq '.stats.skipped' .playwright/live.json)
+        if [ "$skipped" -gt 0 ]; then
+          echo "::warning::$skipped live tests were skipped: Bandcamp answered with a CAPTCHA. The log of the step before names them."
+        fi
