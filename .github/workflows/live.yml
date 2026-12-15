@@ -39,7 +39,18 @@ jobs:
         node-version: 22.x
         cache: 'npm'
     - run: npm ci
-    - run: npx playwright install --with-deps chromium
+    - name: Find the Playwright version
+      id: playwright
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache the Playwright browser
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/Library/Caches/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-chromium-${{ steps.playwright.outputs.version }}
+    # Without `--with-deps`, as in the Test workflow.
+    - run: npx playwright install chromium
     # A test that fails on a slow answer from Bandcamp gets two more tries.
     - run: npm run test:live -- --retries=2 --reporter=list,json
       env:

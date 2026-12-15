@@ -35,7 +35,20 @@ jobs:
         node-version: 22.x
         cache: 'npm'
     - run: npm ci
-    - run: npx playwright install --with-deps ${{ matrix.browser }}
+    - name: Find the Playwright version
+      id: playwright
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache the Playwright browser
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/Library/Caches/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
+    # Downloads nothing that the cache brought back. Only Firefox lacks system
+    # libraries on GitHub's runners; for Chromium, `--with-deps` would fetch
+    # fonts and updates from Ubuntu's mirrors, which can take minutes.
+    - run: npx playwright install ${{ matrix.browser == 'firefox' && '--with-deps' || '' }} ${{ matrix.browser }}
     # macOS WebKit only lets Tab reach buttons and sliders when keyboard
     # navigation is on, which it is not on a fresh runner. Turn it on for
     # Playwright's WebKit, as on a Mac where the popup's focus tests pass.
