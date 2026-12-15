@@ -56,3 +56,12 @@ test('arrow right seeks forward', async ({ page }) => {
     .poll(async () => Number(await slider.inputValue()))
     .toBeGreaterThan(before + 20);
 });
+
+test('shows the BPM of the playing track in the player', async ({ page }) => {
+  test.setTimeout(60000);
+  await startPlayback(page);
+  await expect(page.locator(`${BAR} .track-progress .bpm-display`)).toHaveText(
+    /^\d+ BPM$/,
+    { timeout: 45000 },
+  );
+});

@@ -59,3 +59,13 @@ test('arrow right seeks forward', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => position(page)).toBeGreaterThan(before + 20);
 });
+
+test('shows the BPM next to the time of the playing release', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const player = await startPlayback(page);
+  await expect(player.locator('.mptime .bpm-display')).toHaveText(/^\d+ BPM$/, {
+    timeout: 45000,
+  });
+});

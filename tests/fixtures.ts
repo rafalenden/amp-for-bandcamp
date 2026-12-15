@@ -41,5 +41,8 @@ export async function dismissCookieConsent(page: Page) {
     name: 'Accept necessary only',
     exact: true,
   });
-  if (await consent.isVisible()) await consent.click();
+  if (!(await consent.isVisible())) return;
+  await consent.click();
+  // The page neither scrolls nor takes another click while the dialog closes.
+  await expect(consent).toBeHidden();
 }

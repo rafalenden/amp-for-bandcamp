@@ -25,13 +25,16 @@ export async function loadInChromium(): Promise<LoadedExtension> {
     channel,
     // A copy of Chromium that stays out of the macOS Dock (see global-setup.ts).
     executablePath: branded ? undefined : process.env.HIDDEN_CHROMIUM_PATH,
+    // The tests play real audio, which nobody at the machine wants to hear.
+    // Muted this way the page still sees its audio play at the volume it set.
     ...(branded
       ? {
           ignoreDefaultArgs: ['--disable-extensions'],
-          args: ['--enable-unsafe-extension-debugging'],
+          args: ['--mute-audio', '--enable-unsafe-extension-debugging'],
         }
       : {
           args: [
+            '--mute-audio',
             `--disable-extensions-except=${pathToExtension}`,
             `--load-extension=${pathToExtension}`,
           ],

@@ -89,6 +89,8 @@ export async function loadInFirefox(): Promise<LoadedExtension> {
     firefoxUserPrefs: {
       'devtools.debugger.remote-enabled': true,
       'devtools.debugger.prompt-connection': false,
+      // Silences the browser without changing the volume that pages see.
+      'media.volume_scale': '0.0',
       // Firefox gives each install a random origin unless told otherwise.
       'extensions.webextensions.uuids': JSON.stringify({
         [id]: new URL(EXTENSION_ORIGIN).host,
