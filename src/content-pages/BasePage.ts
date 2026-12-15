@@ -259,14 +259,16 @@ export class BasePage {
 
   /**
    * The part of the page's player that the BPM is added to: by default the
-   * time in the player at the bottom of the feed and collection pages.
+   * time in the player at the bottom of the collection page.
    */
   getBpmContainer() {
     return document.querySelector<HTMLElement>('.carousel-player .pos-dur');
   }
 
   /** Whether the BPM goes before or after what the container already shows. */
-  bpmPosition: 'start' | 'end' = 'start';
+  getBpmPosition(): 'start' | 'end' {
+    return 'start';
+  }
 
   /** Shows the BPM of whichever track the player has loaded. */
   setupBpm() {
@@ -274,7 +276,7 @@ export class BasePage {
       isEnabled: () => this.settings.showBpm,
       getTrackUrl: () => this.getBpmTrackUrl(),
       getContainer: () => this.getBpmContainer(),
-      getPosition: () => this.bpmPosition,
+      getPosition: () => this.getBpmPosition(),
     });
   }
 

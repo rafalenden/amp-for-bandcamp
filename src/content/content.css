@@ -74,7 +74,24 @@
 }
 
 /*
- * The player at the bottom of the collection and feed pages keeps 80px for
+ * A feed story has the chip in the row of its buy and wishlist links, at the
+ * far end from them. It stays the last in the row whatever Bandcamp adds to
+ * it, as the link to hear more of an album.
+ */
+.tralbum-wrapper-collect-controls:has(> .bpm-display) {
+  display: flex;
+  align-items: center;
+}
+
+.tralbum-wrapper-collect-controls > .bpm-display {
+  flex-shrink: 0;
+  order: 1;
+  margin-left: auto;
+  font-weight: normal;
+}
+
+/*
+ * The player at the bottom of the collection page keeps 80px for
  * the time, and leaves what the time does not fill to its right. With the
  * chip the time outgrows that room: it would move right to the end of the
  * bar, and under a long title wrap onto a second line. So the time always

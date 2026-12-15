@@ -20,14 +20,18 @@ export class FeedPage extends BasePage {
 
   /**
    * Stories play in place, without a player at the bottom of the page: the
-   * BPM goes next to the time under the playing story's cover.
+   * BPM goes in the playing story, at the end of the row that has its buy
+   * and wishlist links. Every story has that row; only some show a time.
    */
   override getBpmContainer() {
-    return (
-      document.querySelector<HTMLElement>(
-        '.collection-item-container.playing .track_play_time',
-      ) ?? super.getBpmContainer()
+    return document.querySelector<HTMLElement>(
+      '.collection-item-container.playing .tralbum-wrapper-collect-controls',
     );
+  }
+
+  /** After the buy and wishlist links. */
+  override getBpmPosition() {
+    return 'end' as const;
   }
 
   override togglePlayPause() {

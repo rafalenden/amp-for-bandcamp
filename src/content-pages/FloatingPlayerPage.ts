@@ -108,7 +108,9 @@ export class FloatingPlayerPage extends BasePage {
   }
 
   /** After the duration: the bar's elapsed time sits left of the slider. */
-  override bpmPosition = 'end' as const;
+  override getBpmPosition() {
+    return 'end' as const;
+  }
 
   override setupBpm() {
     super.setupBpm();

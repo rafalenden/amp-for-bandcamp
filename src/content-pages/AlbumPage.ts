@@ -341,7 +341,9 @@ export class AlbumPage extends BasePage {
   }
 
   /** After the time, which lines up with the track title above it. */
-  override bpmPosition = 'end' as const;
+  override getBpmPosition() {
+    return 'end' as const;
+  }
 
   override getBpmContainer() {
     return (

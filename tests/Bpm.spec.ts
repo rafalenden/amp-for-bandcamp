@@ -248,52 +248,86 @@ test('analyses the public stream of a track the listener owns', async ({
   expect(requests).toEqual([stream(2, 'x')]);
 });
 
-// Feed stories play in place and show the time under the cover.
-const feedStory = (n: number) => `<li class="story">
+// Feed stories play in place. Each ends in a row of buy and wishlist links;
+// only some show a time, and one about a single track does not.
+const feedStory = (n: number, time = true) => `<li class="story">
   <div class="collection-item-container track_play_hilite">
-    <div class="track_play_time">
-      <span class="time_elapsed">00:00</span>/<span class="time_total">01:00</span>
+    ${
+      time
+        ? `<div class="track_play_time">
+            <span class="time_elapsed">00:00</span>/<span class="time_total">01:00</span>
+          </div>`
+        : ''
+    }
+    <div class="tralbum-wrapper-collect-controls">
+      <div class="collect-item"><span class="wishlist-msg">wishlist</span></div>
+      ${time ? '' : '<span class="hear-more">hear more</span>'}
     </div>
   </div>
 </li>`;
 const FEED = `
-  <div id="stories"><ul>${feedStory(1)}${feedStory(2)}</ul></div>
+  <div id="stories"><ul>${feedStory(1)}${feedStory(2)}${feedStory(3, false)}</ul></div>
   <audio></audio>`;
 
-test('shows the BPM next to the time of the playing feed story', async ({
+/** Plays story `n` (1-based) as Bandcamp does: marks it and loads its audio. */
+async function playStory(page: Page, n: number) {
+  await page
+    .locator('.collection-item-container')
+    .evaluateAll(
+      (stories, current) =>
+        stories.forEach((story, index) =>
+          story.classList.toggle('playing', index + 1 === current),
+        ),
+      n,
+    );
+  await load(page, stream(n, 'a'));
+}
+
+test('shows the BPM beside the wishlist link of the playing feed story', async ({
   context,
   page,
   extension,
 }) => {
   await extension.routeAudio((url) => ({
     contentType: 'audio/wav',
-    body: beatWav(url.includes('track_id=2') ? 150 : 120, 15),
+    body: beatWav(url.includes('track_id=1') ? 120 : 150, 15),
   }));
   await serveFixture(context, FEED);
   await page.goto(`${FIXTURE_ORIGIN}/feed`);
-  const play = async (n: number) => {
-    await page
-      .locator('.collection-item-container')
-      .evaluateAll(
-        (stories, current) =>
-          stories.forEach((story, index) =>
-            story.classList.toggle('playing', index + 1 === current),
-          ),
-        n,
-      );
-    await load(page, stream(n, 'a'));
-  };
-  const bpm = (n: number) =>
+  const row = (n: number) =>
     page
       .locator('.story')
       .nth(n - 1)
-      .locator('.track_play_time .bpm-display');
+      .locator('.tralbum-wrapper-collect-controls');
 
-  await play(1);
-  await expect(bpm(1)).toHaveText('120 BPM');
-  // The BPM follows playback to the next story.
-  await play(2);
-  await expect(bpm(2)).toHaveText('150 BPM');
+  // A story that shows a time has the BPM in the same place as one without.
+  for (const [n, text] of [
+    [1, '120 BPM'],
+    [3, '150 BPM'],
+  ] as const) {
+    await playStory(page, n);
+    const bpm = row(n).locator('> .bpm-display');
+    await expect(bpm).toHaveText(text);
+    // On the line of the links, at the other end of the row: after the last
+    // of them, also one that Bandcamp adds once the BPM is there.
+    if (n === 3) {
+      await row(n).evaluate((element) =>
+        element.append(element.querySelector('.hear-more')!),
+      );
+    }
+    const chip = (await bpm.boundingBox())!;
+    const link = (await row(n)
+      .locator('> :not(.bpm-display)')
+      .last()
+      .boundingBox())!;
+    const box = (await row(n).boundingBox())!;
+    expect(chip.x + chip.width).toBeCloseTo(box.x + box.width, 0);
+    expect(chip.x).toBeGreaterThan(link.x + link.width);
+    expect(
+      Math.abs(chip.y + chip.height / 2 - (link.y + link.height / 2)),
+    ).toBeLessThan(2);
+  }
+  // The BPM follows playback from story to story.
   await expect(page.locator('.bpm-display')).toHaveCount(1);
 });
 
