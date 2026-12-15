@@ -18,6 +18,7 @@ A browser extension for Chrome, Firefox and Safari that enhances [Bandcamp.com](
 - **Keyboard shortcuts** – control playback without reaching for the mouse (see [below](#keyboard-shortcuts))
 - **Volume and mute** – one volume slider and mute toggle for every page, kept in sync with Bandcamp's own sliders; the toolbar icon shows when sound is off
 - **Sticky player** – pins the player to the top of album pages while you scroll
+- **Track following** – scrolls an album's track list to the track you step to, when it is out of view
 - **Leave warning** – asks before you navigate away from the site during playback
 
 Everything is configured from the extension popup.

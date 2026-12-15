@@ -26,6 +26,7 @@ export class AlbumPage extends BasePage {
 
     this.setupStickyPlayer();
     this.setupProgressBar();
+    this.setupTrackFollowing();
   }
 
   static override isMatch() {
@@ -297,6 +298,77 @@ export class AlbumPage extends BasePage {
       cancelAnimationFrame(frame);
       player.style.removeProperty('--amp-menubar-bottom');
     };
+  }
+
+  /**
+   * Stepping to the next or previous track, with the player's buttons or the
+   * shortcuts that click them, brings the track's row into view when it is
+   * outside the window or under the pinned player. A track that follows on
+   * its own leaves the page where the listener has scrolled it.
+   */
+  setupTrackFollowing() {
+    const table = document.querySelector<HTMLElement>('#track_table');
+    if (!table) return;
+
+    const getCurrent = () =>
+      table.querySelector<HTMLElement>('tr.current_track');
+    let current = getCurrent();
+    let steppedAt = -Infinity;
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest(
+            '.nextbutton, .prevbutton, .next_cell, .prev_cell',
+          )
+        ) {
+          steppedAt = performance.now();
+        }
+      },
+      true,
+    );
+    new MutationObserver(() => {
+      const row = getCurrent();
+      if (row === current) return;
+      current = row;
+      if (row && performance.now() - steppedAt < 1000) {
+        steppedAt = -Infinity;
+        this.scrollIntoViewIfHidden(row);
+      }
+    }).observe(table, {
+      attributes: true,
+      attributeFilter: ['class'],
+      subtree: true,
+    });
+  }
+
+  /**
+   * Scrolls to an element that the window does not show in full, and no
+   * further than it takes to show it, so the rest of the page stays put.
+   */
+  private scrollIntoViewIfHidden(element: HTMLElement) {
+    // The menu bar and the pinned player cover the top of the window.
+    const player = document.querySelector<HTMLElement>('.inline_player.sticky');
+    const bars = this.getMenubars().map((bar) => bar.getBoundingClientRect());
+    const top = Math.max(
+      0,
+      player?.getBoundingClientRect().bottom ?? 0,
+      ...bars.map((bar) => bar.bottom),
+    );
+    const margin = 24;
+    const rect = element.getBoundingClientRect();
+    let by = 0;
+    if (rect.top < top) {
+      // Scrolling up brings the menu bar back, and the player down with it.
+      const covered =
+        (player?.offsetHeight ?? 0) +
+        Math.max(0, ...bars.map((bar) => bar.height));
+      by = rect.top - covered - margin;
+    } else if (rect.bottom > window.innerHeight) {
+      by = Math.min(rect.bottom - window.innerHeight + margin, rect.top - top);
+    }
+    if (by) window.scrollBy({ top: by, behavior: 'smooth' });
   }
 
   getPlayingRelatedTrack() {

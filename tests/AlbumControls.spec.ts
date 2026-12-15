@@ -361,6 +361,127 @@ for (const menubar of MENUBARS) {
   });
 }
 
+// A long album, whose player steps through the tracks as Bandcamp's does.
+const LONG_ALBUM = `
+  <style>
+    body { margin: 0; }
+    .inline_player { height: 50px; background: #fff; }
+    #track_table { border-spacing: 0; }
+    #track_table td { height: 200px; padding: 0; }
+  </style>
+  <div class="inline_player">
+    <a class="prevbutton">Prev</a>
+    <a class="nextbutton">Next</a>
+  </div>
+  <table id="track_table"><tbody>
+    ${Array.from(
+      { length: 12 },
+      (_, index) =>
+        `<tr${index ? '' : ' class="current_track"'}><td class="track-number-col">${index + 1}</td></tr>`,
+    ).join('')}
+  </tbody></table>
+  <script>
+    window.step = (by) => {
+      const rows = [...document.querySelectorAll('#track_table tr')];
+      const current = rows.findIndex((row) =>
+        row.classList.contains('current_track'),
+      );
+      if (!rows[current + by]) return;
+      rows[current].classList.remove('current_track');
+      rows[current + by].classList.add('current_track');
+    };
+    document.querySelector('.nextbutton').onclick = () => step(1);
+    document.querySelector('.prevbutton').onclick = () => step(-1);
+  </script>`;
+
+test('stepping to a track that is out of view scrolls to it', async ({
+  context,
+  page,
+}) => {
+  const menubar = MENUBARS[0]!;
+  await serveFixture(context, menubar.html + LONG_ALBUM);
+  await openAlbum(page);
+  const player = page.locator('.inline_player');
+  await expect(player).toHaveClass(/sticky/);
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  // How far the current track is from the part of the window left free by
+  // the pinned player: 0 when all of it shows.
+  const hidden = () =>
+    page.evaluate(() => {
+      const row = document
+        .querySelector('#track_table tr.current_track')!
+        .getBoundingClientRect();
+      const top = document
+        .querySelector('.inline_player')!
+        .getBoundingClientRect().bottom;
+      return Math.max(0, top - row.top, row.bottom - innerHeight);
+    });
+  const setMenubar = (className: string) =>
+    page.locator('#menubar-vm').evaluate((bar, name) => {
+      bar.setAttribute('class', name);
+    }, className);
+
+  const current = page.locator('tr.current_track');
+  const barHeight = menubar.height;
+  const playerHeight = 50;
+  const rowHeight = 200;
+  const margin = 24;
+  // Where a track's row starts in the page.
+  const rowTop = (track: number) =>
+    barHeight + playerHeight + (track - 1) * rowHeight;
+  // The page scrolled just far enough to show all of a track at the bottom.
+  const atBottom = (track: number) =>
+    rowTop(track) + rowHeight + margin - page.viewportSize()!.height;
+
+  // The second and third tracks already show: the page stays where it is.
+  for (const track of ['2', '3']) {
+    await page.keyboard.press('ArrowDown');
+    await expect(current).toHaveText(track);
+  }
+  await page.waitForTimeout(500);
+  expect(await scrollY()).toBe(0);
+
+  // The fourth and fifth reach below the window: the page scrolls no further
+  // than it takes to show them.
+  for (const track of [4, 5]) {
+    await page.keyboard.press('ArrowDown');
+    await expect(current).toHaveText(String(track));
+    await expect.poll(scrollY).toBeCloseTo(atBottom(track), -1);
+    expect(await hidden()).toBe(0);
+  }
+
+  // Back from the fifth, the fourth is partly under the pinned player. The
+  // page scrolls up to show it, with room for the menu bar that scrolling up
+  // brings back above the player.
+  await page.evaluate((y) => scrollTo(0, y), rowTop(4) + rowHeight / 2);
+  // The bar is fixed above the window, once it has slid out of it.
+  await setMenubar(menubar.hidden);
+  await page.waitForTimeout(400);
+  await expect.poll(async () => (await player.boundingBox())!.y).toBe(0);
+  await page.locator('.prevbutton').click();
+  await expect(current).toHaveText('4');
+  await expect
+    .poll(scrollY)
+    .toBeCloseTo(rowTop(4) - barHeight - playerHeight - margin, -1);
+  expect(await hidden()).toBe(0);
+  await setMenubar(menubar.shown);
+  await expect
+    .poll(async () => (await player.boundingBox())!.y)
+    .toBe(barHeight);
+  expect(await hidden()).toBe(0);
+
+  // A track that follows on its own leaves the page where it is.
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    for (let i = 0; i < 6; i++) {
+      (window as unknown as { step(by: number): void }).step(1);
+    }
+  });
+  await expect(current).toHaveText('10');
+  await page.waitForTimeout(500);
+  expect(await scrollY()).toBe(0);
+});
+
 test('sticky player and progress bar can be disabled before loading', async ({
   context,
   page,
