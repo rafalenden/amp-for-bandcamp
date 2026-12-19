@@ -6,6 +6,9 @@
 # Store Connect, uploads the listing kept in this folder, and submits the
 # version for review.
 
+# Send fastlane no usage data.
+opt_out_usage
+
 require "spaceship"
 require "time"
 
