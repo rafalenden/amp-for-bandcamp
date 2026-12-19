@@ -199,6 +199,10 @@ jobs:
     runs-on: ubuntu-latest
     # Xcode Cloud needs time to build the app, and Apple to process it.
     timeout-minutes: 120
+    permissions:
+      contents: read
+      # To see on the release commit whether Xcode Cloud's build has failed.
+      checks: read
     env:
       TAG: ${{ needs.release.outputs.tag }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -233,3 +237,5 @@ jobs:
     # Xcode Cloud builds and uploads the app when the release tag is pushed.
     - name: Wait for Xcode Cloud's build, then upload the listing and submit
       run: bundle exec fastlane mac release "submit:$SUBMIT"
+      env:
+        GH_TOKEN: ${{ github.token }}

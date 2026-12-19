@@ -4,17 +4,28 @@
 # Xcode Cloud builds, signs and uploads the app (see "Safari releases with
 # Xcode Cloud" in the README). This lane waits for that build to arrive on App
 # Store Connect, uploads the listing kept in this folder, and submits the
-# version for review.
+# version for review. It stops waiting as soon as Xcode Cloud reports on GitHub
+# that the build failed.
 
 # Send fastlane no usage data.
 opt_out_usage
 
+require "json"
+require "open3"
 require "spaceship"
 require "time"
 
 ROOT = File.expand_path("..", __dir__)
 APP_IDENTIFIER = "com.enden.amp-for-bandcamp"
 SCREENSHOTS = File.join(ROOT, "fastlane", "screenshots")
+
+# Xcode Cloud reports each action of its workflow to GitHub as a check run of
+# this app, named like "Amp for Bandcamp | Default | Archive - macOS".
+XCODE_CLOUD_APP = "xcode-cloud"
+XCODE_CLOUD_MAC_CHECK = /macOS/i
+# Conclusions of a finished check run that do not mean its build failed.
+# Xcode Cloud reports a failed build as "action_required".
+PASSING_CONCLUSIONS = %w[success neutral skipped].freeze
 
 def marketing_version
   File.read(File.join(ROOT, "safari", "xcconfig", "Base.xcconfig"))[/^MARKETING_VERSION = (.+)$/, 1].strip
@@ -38,10 +49,39 @@ def has_screenshots?
   !Dir.glob(File.join(SCREENSHOTS, "*", "*.{png,jpg,jpeg}")).empty?
 end
 
-# When this version was made: the time of the commit that wrote it into the
-# Xcode project, which the release tag points at.
-def version_commit_time
-  Time.parse(`git -C "#{ROOT}" log -1 --format=%cI -- safari/xcconfig/Base.xcconfig`.strip)
+# The commit that wrote this version into the Xcode project, which the release
+# tag points at: its hash and its time.
+def version_commit
+  hash, time = `git -C "#{ROOT}" log -1 --format="%H %cI" -- safari/xcconfig/Base.xcconfig`.split
+  [hash, Time.parse(time)]
+end
+
+# Returns what went wrong if Xcode Cloud's macOS build of `commit` has failed,
+# and nil while it is queued, running or done, or when GitHub cannot be asked.
+#
+# Only the newest check run counts, in case a rebuild in Xcode Cloud adds one
+# of the same name next to the failed one.
+def xcode_cloud_failure(commit)
+  output, error, status = Open3.capture3(
+    "gh", "api", "repos/{owner}/{repo}/commits/#{commit}/check-runs?per_page=100",
+    chdir: ROOT
+  )
+  raise error.strip unless status.success?
+
+  check = JSON.parse(output).fetch("check_runs")
+    .select { |run| run.dig("app", "slug") == XCODE_CLOUD_APP && run["name"] =~ XCODE_CLOUD_MAC_CHECK }
+    .max_by { |run| run["started_at"].to_s }
+  return nil unless check && check["status"] == "completed"
+  return nil if PASSING_CONCLUSIONS.include?(check["conclusion"])
+
+  errors = check.dig("output", "text").to_s.scan(%r{<code>(.*?)</code>}m).flatten.map(&:strip)
+  reason = errors.empty? ? check.dig("output", "title") || check["conclusion"] : errors.join("; ")
+  "#{check["name"]}: #{reason}. See #{check["details_url"] || check["html_url"]}"
+rescue StandardError => e
+  # Without the `gh` command, or the permission to read checks, keep waiting.
+  UI.important("Cannot read Xcode Cloud's checks on GitHub, so a failed build is not noticed: #{e.message}") unless @warned_about_checks
+  @warned_about_checks = true
+  nil
 end
 
 # Returns the build number of the newest macOS build of `version` once Apple
@@ -50,11 +90,13 @@ end
 # Only a build uploaded after the release was made counts. The "Build beta"
 # workflow uploads builds of the same version before it is released, and
 # those must not be mistaken for the release's own build.
+#
+# Stops at once if Xcode Cloud's build has failed, since no build will come.
 def wait_for_build(version, timeout)
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
   UI.user_error!("No app with the identifier #{APP_IDENTIFIER} on App Store Connect") unless app
 
-  since = version_commit_time
+  commit, since = version_commit
   deadline = Time.now + timeout
   loop do
     build = Spaceship::ConnectAPI::Build.all(
@@ -72,6 +114,14 @@ def wait_for_build(version, timeout)
       return build.version
     when "FAILED", "INVALID"
       UI.user_error!("Apple rejected build #{build.version} of version #{version} while processing it (#{state})")
+    end
+
+    failure = build ? nil : xcode_cloud_failure(commit)
+    if failure
+      UI.user_error!(
+        "Xcode Cloud's build of version #{version} failed (#{failure}). " \
+        "Rebuild it in Xcode Cloud, then re-run this job"
+      )
     end
 
     if Time.now > deadline
