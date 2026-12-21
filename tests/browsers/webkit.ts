@@ -200,6 +200,7 @@ export async function loadInWebKit(): Promise<LoadedExtension> {
         }
       },
     );
+    await context.addInitScript({ content: `(${silenceAudio})();` });
     await context.addInitScript({
       content: `(${extensionApi})(${JSON.stringify({
         origin: EXTENSION_ORIGIN,
@@ -257,6 +258,45 @@ export async function loadInWebKit(): Promise<LoadedExtension> {
   } catch (error) {
     await context.close();
     throw error;
+  }
+}
+
+/**
+ * The tests play real audio, which nobody at the machine wants to hear, and
+ * Playwright's WebKit has no switch to silence it. So every media element is
+ * muted for real, while the page still reads back the `muted` it set itself
+ * and the volume is left alone. Runs in every frame before the page's scripts.
+ */
+function silenceAudio() {
+  const media = HTMLMediaElement.prototype;
+  const muted = Object.getOwnPropertyDescriptor(media, 'muted')!;
+  const asked = new WeakMap<HTMLMediaElement, boolean>();
+  Object.defineProperty(media, 'muted', {
+    ...muted,
+    get(this: HTMLMediaElement) {
+      return asked.get(this) ?? this.defaultMuted;
+    },
+    set(this: HTMLMediaElement, value: boolean) {
+      asked.set(this, !!value);
+      muted.set!.call(this, true);
+    },
+  });
+  // An element is silenced before it can make a sound: when the page plays
+  // it, and when it starts loading or playing on its own (`autoplay`).
+  const silence = (element: HTMLMediaElement) => muted.set!.call(element, true);
+  const play = media.play;
+  media.play = function (this: HTMLMediaElement) {
+    silence(this);
+    return play.call(this);
+  };
+  for (const type of ['loadstart', 'play', 'playing']) {
+    document.addEventListener(
+      type,
+      (event) => {
+        if (event.target instanceof HTMLMediaElement) silence(event.target);
+      },
+      true,
+    );
   }
 }
 

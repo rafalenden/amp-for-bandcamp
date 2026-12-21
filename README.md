@@ -133,7 +133,7 @@ npx playwright install firefox webkit
 TEST_BROWSERS=firefox,webkit npm test
 ```
 
-The tests play audio. Chromium and Firefox run muted, in a way that the page does not notice; Playwright's WebKit has no such switch, so its tests can be heard.
+The tests play audio, and every browser runs muted, in a way that the page does not notice: Chromium and Firefox through a switch of their own, and Playwright's WebKit, which has none, by muting each media element behind the page's back.
 
 Playwright can only load an extension into Chromium, so each browser gets it in its own way (see [`tests/browsers`](tests/browsers)):
 
