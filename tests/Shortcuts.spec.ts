@@ -176,6 +176,34 @@ test('changed shortcuts replace the defaults and must match exactly', async ({
   await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 29);
 });
 
+test('a key the user chose wins over the default key of a newer action', async ({
+  context,
+  page,
+  extension,
+}) => {
+  // Saved before the mute shortcut existed, with its default key taken.
+  const { toggleMute: _, ...saved } = DEFAULT_SHORTCUTS;
+  await extension.setStorage({
+    volume: 50,
+    shortcuts: {
+      ...saved,
+      openCurrentTrack: { ...saved.openCurrentTrack, code: 'KeyM', key: 'm' },
+    },
+  });
+  await serveFixture(context, ALBUM);
+  await openAlbum(page);
+
+  await page.keyboard.press('m');
+  await page.waitForTimeout(300);
+  expect((await audioState(page)).volume).toBe(0.5);
+
+  // Without that choice the key mutes.
+  await setSettings(context, { shortcuts: DEFAULT_SHORTCUTS });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('m');
+  await expect.poll(async () => (await audioState(page)).volume).toBe(0);
+});
+
 test('volume applies to audio players added later', async ({
   context,
   page,

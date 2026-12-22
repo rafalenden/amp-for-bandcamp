@@ -26,6 +26,7 @@ test('popup shows the defaults on first run', async ({ extension }) => {
     '→',
     '←',
     'w',
+    'm',
     'enter',
   ]);
   await expect(popup.getByRole('alert')).toHaveCount(0);

@@ -83,6 +83,7 @@ test('clicking a shortcut records a new key for it', async ({ extension }) => {
     /^(⇧→|shift\+→)$/,
     '←',
     'p',
+    'm',
     'enter',
   ]);
 
@@ -94,6 +95,7 @@ test('clicking a shortcut records a new key for it', async ({ extension }) => {
     '→',
     '←',
     'w',
+    'm',
     'enter',
   ]);
   await expect(reset).toBeHidden();

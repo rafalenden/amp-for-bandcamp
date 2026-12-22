@@ -24,30 +24,28 @@ test('mute button silences playback and restores the previous volume', async ({
   await slider.fill('42');
   await expect(value).toHaveText('42%');
 
-  await popup.getByRole('button', { name: 'Mute' }).click();
-  await expect(popup.getByRole('button', { name: 'Unmute' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await popup.getByRole('button', { name: 'Mute', exact: true }).click();
+  await expect(
+    popup.getByRole('button', { name: 'Unmute', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(slider).toHaveValue('0');
   await expect(value).toHaveText('0%');
 
   // The muted state and the remembered volume both survive reopening.
   const reopened = await extension.openPopup();
   await expect(reopened.locator('#volumeSlider')).toHaveValue('0');
-  await reopened.getByRole('button', { name: 'Unmute' }).click();
+  await reopened.getByRole('button', { name: 'Unmute', exact: true }).click();
   await expect(reopened.locator('#volumeSlider')).toHaveValue('42');
   await expect(reopened.locator('#volumeValue')).toHaveText('42%');
   await expect(slider).toHaveValue('42');
 
   // Moving the slider while muted unmutes at the new volume.
-  await reopened.getByRole('button', { name: 'Mute' }).click();
+  await reopened.getByRole('button', { name: 'Mute', exact: true }).click();
   await expect(reopened.locator('#volumeSlider')).toHaveValue('0');
   await reopened.getByRole('slider', { name: 'Track volume' }).fill('70');
-  await expect(reopened.getByRole('button', { name: 'Mute' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(
+    reopened.getByRole('button', { name: 'Mute', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
   await expect(reopened.locator('#volumeValue')).toHaveText('70%');
   await expect(reopened.getByRole('alert')).toHaveCount(0);
 });
@@ -108,18 +106,17 @@ test('the toolbar icon shows when sound is off', async ({
   const iconPath = () =>
     worker.evaluate(() => (globalThis as any).__lastIcon ?? null);
 
-  await popup.getByRole('button', { name: 'Mute' }).click();
+  await popup.getByRole('button', { name: 'Mute', exact: true }).click();
   await expect.poll(iconPath).toBe('icons/icon-muted32.png');
-  await popup.getByRole('button', { name: 'Unmute' }).click();
+  await popup.getByRole('button', { name: 'Unmute', exact: true }).click();
   await expect.poll(iconPath).toBe('icons/icon32.png');
 
   // Dragging the slider to 0 also shows the muted icon without toggling mute.
   await popup.getByRole('slider', { name: 'Track volume' }).fill('0');
   await expect.poll(iconPath).toBe('icons/icon-muted32.png');
-  await expect(popup.getByRole('button', { name: 'Mute' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(
+    popup.getByRole('button', { name: 'Mute', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
 });
 
 // Pages that play through an <audio> element in the DOM.
@@ -252,6 +249,44 @@ test('a page opened while muted starts silent', async ({ context, page }) => {
   await expect.poll(async () => (await audioState(page)).volume).toBe(0);
   await setSettings(context, { muted: false });
   await expect.poll(async () => (await audioState(page)).volume).toBe(0.8);
+});
+
+test('M mutes and unmutes, once per press', async ({
+  context,
+  extension,
+  page,
+}) => {
+  await setSettings(context, { volume: 35 });
+  await serveFixture(
+    context,
+    `${DOM_AUDIO_PAGES.album[1]}<audio preload="auto" src="/audio.wav"></audio>`,
+  );
+  await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+  await waitForShortcuts(page);
+  const volume = async () => (await audioState(page)).volume;
+  await expect.poll(volume).toBe(0.35);
+
+  // Pressing a key that is already down repeats it, as holding it does.
+  await page.keyboard.down('m');
+  await expect.poll(volume).toBe(0);
+  await page.keyboard.down('m');
+  await page.waitForTimeout(300);
+  expect(await volume()).toBe(0);
+  await page.keyboard.up('m');
+
+  // It is the popup's mute, which keeps the chosen volume.
+  const popup = await extension.openPopup();
+  await expect(
+    popup.getByRole('button', { name: 'Unmute', exact: true }),
+  ).toBeVisible();
+  expect(await storedVolume(popup)).toEqual({ volume: 35, muted: true });
+
+  await page.bringToFront();
+  await page.keyboard.press('m');
+  await expect.poll(volume).toBe(0.35);
+  await expect(
+    popup.getByRole('button', { name: 'Mute', exact: true }),
+  ).toBeVisible();
 });
 
 // The homepage and /discover play through an Audio object outside the DOM.

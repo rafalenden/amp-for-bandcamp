@@ -12,6 +12,7 @@ export const SHORTCUT_ACTIONS = [
   ['fastForward', 'Seek forward'],
   ['rewind', 'Seek backward'],
   ['addToWishlist', 'Add track to wishlist'],
+  ['toggleMute', 'Mute/unmute'],
   ['openCurrentTrack', 'Open track in a new tab'],
 ] as const;
 
@@ -53,6 +54,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   fastForward: plain('ArrowRight', 'ArrowRight'),
   rewind: plain('ArrowLeft', 'ArrowLeft'),
   addToWishlist: plain('KeyW', 'w'),
+  toggleMute: plain('KeyM', 'm'),
   openCurrentTrack: plain('Enter', 'Enter'),
 };
 
@@ -156,6 +158,9 @@ export function shortcutFromEvent(
 /**
  * The action a key press starts, if any. Modifiers must match exactly, so a
  * plain `w` shortcut leaves the browser's own Ctrl+W or ⌘W alone.
+ *
+ * Two actions can share keys when a new version adds one whose default the
+ * user had already given to another. The user's own choice wins then.
  */
 export function findShortcutAction(
   shortcuts: Shortcuts,
@@ -171,9 +176,13 @@ export function findShortcutAction(
     shift: event.shiftKey,
     meta: event.metaKey,
   };
-  return SHORTCUT_ACTIONS.find(([action]) =>
+  const matches = SHORTCUT_ACTIONS.map(([action]) => action).filter((action) =>
     sameKeys(shortcuts[action], pressed),
-  )?.[0];
+  );
+  return (
+    matches.find((action) => !sameKeys(DEFAULT_SHORTCUTS[action], pressed)) ??
+    matches[0]
+  );
 }
 
 /**

@@ -13,6 +13,7 @@ Auto-Play Next Track
 – Arrow Right: Seek forward
 – Arrow Left: Seek backward
 – W: Add track to wishlist
+– M: Mute/unmute
 – Enter: Open track in new tab
 
 BPM Detection

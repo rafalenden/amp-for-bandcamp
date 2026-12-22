@@ -171,6 +171,8 @@ export class BasePage {
       const action = findShortcutAction(this.settings.shortcuts, e);
       if (action) {
         e.preventDefault();
+        // Holding the key down must not keep turning the sound on and off.
+        if (action === 'toggleMute' && e.repeat) return;
         this[action]();
       }
     });
@@ -215,6 +217,13 @@ export class BasePage {
   addToWishlist() {}
 
   openCurrentTrack() {}
+
+  /** Same as the popup's mute button; the page follows the saved setting. */
+  toggleMute() {
+    browser.storage.sync.set({ muted: !this.settings.muted }).catch((error) => {
+      console.error('[amp-for-bandcamp] Error saving mute:', error);
+    });
+  }
 
   setupSettingsListeners() {
     try {
