@@ -111,6 +111,38 @@ fieldset:not(:last-child) {
   gap: var(--system-spacing-sm);
 }
 
+/* Collapsed, the heading is all there is, so nothing needs space below it. */
+.shortcuts legend:last-child {
+  margin-bottom: 0;
+}
+
+/* The heading expands and collapses the list. It still looks like a heading. */
+.shortcuts-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--system-spacing-xs);
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--system-spacing-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.shortcuts-toggle svg {
+  opacity: 0.6;
+}
+
+.shortcuts-toggle:hover svg {
+  opacity: 1;
+}
+
+.shortcuts-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
 /* Only its icon shows, without a bezel; it looks and reacts like the help icon. */
 .shortcuts-reset {
   display: grid;

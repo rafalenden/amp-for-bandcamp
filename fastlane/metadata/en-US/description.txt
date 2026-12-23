@@ -15,6 +15,7 @@ Auto-Play Next Track
 – W: Add track to wishlist
 – M: Mute/unmute
 – Enter: Open track in new tab
+– Collapse the list of shortcuts in the extension popup when you don't need it
 
 BPM Detection
 – Display the BPM of the playing track in the player on every page

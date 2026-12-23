@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS = {
   muted: false,
   showBpm: true,
   shortcuts: DEFAULT_SHORTCUTS,
+  /** Whether the popup's list of shortcuts is expanded. */
+  shortcutsExpanded: true,
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;

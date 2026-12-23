@@ -90,6 +90,25 @@ function ResetIcon() {
   );
 }
 
+/** Points right beside a collapsed section, and down (in CSS) once expanded. */
+function ChevronIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  );
+}
+
 /**
  * The shortcuts, each on a keycap that is a button: clicking one records the
  * next key press as its new shortcut.
@@ -320,26 +339,43 @@ export function App() {
         ))}
       </fieldset>
       {settings.enableKeyboardShortcuts && (
-        <fieldset className="shortcuts" id="keyboardShortcutsSection">
+        <fieldset
+          className="shortcuts"
+          id="keyboardShortcutsSection"
+          disabled={!loaded}
+        >
           <legend>
-            Keyboard Shortcuts
-            {!isDefaultShortcuts(settings.shortcuts) && (
-              <button
-                type="button"
-                id="resetShortcuts"
-                className="shortcuts-reset"
-                aria-label="Reset shortcuts"
-                title="Reset shortcuts"
-                onClick={() => update({ shortcuts: DEFAULT_SHORTCUTS })}
-              >
-                <ResetIcon />
-              </button>
-            )}
+            <button
+              type="button"
+              className="shortcuts-toggle"
+              aria-expanded={settings.shortcutsExpanded}
+              onClick={() =>
+                update({ shortcutsExpanded: !settings.shortcutsExpanded })
+              }
+            >
+              Keyboard Shortcuts
+              <ChevronIcon />
+            </button>
+            {settings.shortcutsExpanded &&
+              !isDefaultShortcuts(settings.shortcuts) && (
+                <button
+                  type="button"
+                  id="resetShortcuts"
+                  className="shortcuts-reset"
+                  aria-label="Reset shortcuts"
+                  title="Reset shortcuts"
+                  onClick={() => update({ shortcuts: DEFAULT_SHORTCUTS })}
+                >
+                  <ResetIcon />
+                </button>
+              )}
           </legend>
-          <ShortcutList
-            shortcuts={settings.shortcuts}
-            onChange={(shortcuts) => update({ shortcuts })}
-          />
+          {settings.shortcutsExpanded && (
+            <ShortcutList
+              shortcuts={settings.shortcuts}
+              onChange={(shortcuts) => update({ shortcuts })}
+            />
+          )}
         </fieldset>
       )}
     </>

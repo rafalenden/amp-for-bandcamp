@@ -38,6 +38,35 @@ test('popup saves settings and restores them after reopening', async ({
   await expect(reopened.getByRole('alert')).toHaveCount(0);
 });
 
+test('popup remembers whether the keyboard shortcuts are expanded', async ({
+  extension,
+}) => {
+  const open = async () => {
+    const popup = await extension.openPopup();
+    await expect(popup.locator('#volumeSlider')).toBeEnabled();
+    return {
+      toggle: popup.getByRole('button', { name: 'Keyboard Shortcuts' }),
+      shortcuts: popup.locator('#keyboardShortcutsSection dl'),
+    };
+  };
+  const first = await open();
+  await expect(first.toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(first.shortcuts).toBeVisible();
+  await first.toggle.click();
+  await expect(first.toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(first.shortcuts).toBeHidden();
+
+  const second = await open();
+  await expect(second.toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(second.shortcuts).toBeHidden();
+  await second.toggle.click();
+  await expect(second.shortcuts).toBeVisible();
+
+  const third = await open();
+  await expect(third.toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(third.shortcuts).toBeVisible();
+});
+
 test('clicking a shortcut records a new key for it', async ({ extension }) => {
   const popup = await extension.openPopup();
   const key = (action: string) =>
