@@ -289,6 +289,69 @@ test('M mutes and unmutes, once per press', async ({
   ).toBeVisible();
 });
 
+test('pressing M twice in quick succession leaves the sound on', async ({
+  context,
+  page,
+}) => {
+  await setSettings(context, { volume: 35 });
+  await serveFixture(
+    context,
+    `${DOM_AUDIO_PAGES.album[1]}<audio preload="auto" src="/audio.wav"></audio>`,
+  );
+  await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+  await waitForShortcuts(page);
+  const volume = async () => (await audioState(page)).volume;
+  await expect.poll(volume).toBe(0.35);
+
+  // Both presses come before storage can report the first change.
+  await page.evaluate(() => {
+    for (let press = 0; press < 2; press++) {
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyM', key: 'm', bubbles: true }),
+      );
+    }
+  });
+  await page.waitForTimeout(300);
+  expect(await volume()).toBe(0.35);
+});
+
+test('M still works in a tab left open while the extension is updated', async ({
+  context,
+  page,
+  browserName,
+}) => {
+  // Only Chromium gives the tests a handle on the background script.
+  test.skip(browserName !== 'chromium', 'Needs the background service worker');
+  await setSettings(context, { volume: 35 });
+  await serveFixture(
+    context,
+    `${DOM_AUDIO_PAGES.album[1]}<audio preload="auto" src="/audio.wav"></audio>`,
+  );
+  await page.goto(`${FIXTURE_ORIGIN}/album/test`);
+  await waitForShortcuts(page);
+  const volume = async () => (await audioState(page)).volume;
+  await expect.poll(volume).toBe(0.35);
+
+  // Reloading cuts the page's content script off from the extension, as an
+  // update does. What it logs when saving fails shows that this happened.
+  const cutOff = page.waitForEvent('console', {
+    predicate: (message) => /context invalidated/.test(message.text()),
+  });
+  await context
+    .serviceWorkers()[0]!
+    .evaluate(() =>
+      (globalThis as unknown as ExtensionGlobal).chrome.runtime.reload(),
+    )
+    .catch(() => {}); // The worker is gone before it can answer.
+  await page.waitForTimeout(1000);
+
+  await page.keyboard.press('m');
+  await expect.poll(volume).toBe(0);
+  await cutOff;
+  await page.keyboard.press('m');
+  await expect.poll(volume).toBe(0.35);
+});
+
 // The homepage and /discover play through an Audio object outside the DOM.
 const floatingPlayer = (appId: string) => `
   <div id="${appId}">

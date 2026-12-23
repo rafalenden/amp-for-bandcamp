@@ -67,11 +67,23 @@ export class BasePage {
   saveVolume(volume: number) {
     const rounded = Math.min(100, Math.max(0, Math.round(volume)));
     if (rounded === this.getEffectiveVolume()) return;
-    browser.storage.sync
-      .set({ volume: rounded, muted: false })
-      .catch((error) => {
-        console.error('[amp-for-bandcamp] Error saving volume:', error);
-      });
+    void this.changeSound({ volume: rounded, muted: false });
+  }
+
+  /**
+   * Applies a sound setting changed on the page at once, then saves it for the
+   * popup and the other tabs. Waiting for storage to report the change would
+   * lose a second key press that comes before it, and in a tab that was open
+   * while the extension was updated the report never comes.
+   */
+  async changeSound(sound: Partial<Pick<Settings, 'volume' | 'muted'>>) {
+    this.settings = { ...this.settings, ...sound };
+    this.applyVolumeOverride();
+    try {
+      await browser.storage.sync.set(sound);
+    } catch (error) {
+      console.error('[amp-for-bandcamp] Error saving volume:', error);
+    }
   }
 
   /**
@@ -218,11 +230,9 @@ export class BasePage {
 
   openCurrentTrack() {}
 
-  /** Same as the popup's mute button; the page follows the saved setting. */
+  /** Same as the popup's mute button. */
   toggleMute() {
-    browser.storage.sync.set({ muted: !this.settings.muted }).catch((error) => {
-      console.error('[amp-for-bandcamp] Error saving mute:', error);
-    });
+    void this.changeSound({ muted: !this.settings.muted });
   }
 
   setupSettingsListeners() {
