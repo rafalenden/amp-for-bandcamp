@@ -1,5 +1,8 @@
 import { browser } from 'wxt/browser';
-import { wrap } from 'web-audio-beat-detector-broker';
+import type {
+  DetectorRequest,
+  DetectorResult,
+} from '../../bpm/detector.worker';
 import type { AudioDownloadMessage } from '../../types/messages';
 
 const params = new URLSearchParams(location.hash.slice(1));
@@ -46,11 +49,24 @@ async function analyze() {
     worker = new Worker(
       new URL('../../bpm/detector.worker.ts', import.meta.url),
     );
-    const failure = new Promise<never>((_, reject) => {
+    const bpm = await new Promise<DetectorResult>((resolve, reject) => {
+      worker!.onmessage = ({ data }: MessageEvent<DetectorResult>) =>
+        resolve(data);
       worker!.onerror = worker!.onmessageerror = () =>
         reject(new Error('BPM worker failed'));
+      const channels = Array.from({ length: audio.numberOfChannels }, (_, i) =>
+        audio.getChannelData(i).slice(),
+      );
+      const request: DetectorRequest = {
+        channels,
+        sampleRate: audio.sampleRate,
+      };
+      worker!.postMessage(
+        request,
+        channels.map(({ buffer }) => buffer),
+      );
     });
-    const { bpm } = await Promise.race([wrap(worker).guess(audio), failure]);
+    if (bpm === null) throw new Error('The track has no detectable beat');
     return { bpm: Math.round(bpm) };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };

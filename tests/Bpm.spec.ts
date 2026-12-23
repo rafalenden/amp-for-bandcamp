@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { FIXTURE_ORIGIN, beatWav, serveFixture, setSettings } from './helpers';
+import { detectTempo } from '../src/bpm/tempo';
 
 async function album(context: BrowserContext, page: Page) {
   // Safari rejects cross-origin fetches in embedded extension pages even when
@@ -44,6 +45,121 @@ async function selectTrack(page: Page, number: number) {
     );
   }, number);
 }
+
+type Hit = [beat: number, sound: 'kick' | 'snare' | 'hat' | 'bass'];
+
+/**
+ * A minute of a drum pattern, repeated every `length` beats. Like a drummer,
+ * it is up to 12 ms early or late with every hit, and not equally loud.
+ */
+function drums(bpm: number, length: number, pattern: Hit[]) {
+  const rate = 44100;
+  const samples = new Float32Array(rate * 60);
+  // The same "random" numbers on every run.
+  let seed = 1;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let bar = 0; (bar * length * 60) / bpm < 60; bar++) {
+    for (const [beat, sound] of pattern) {
+      const time = ((bar * length + beat) * 60) / bpm;
+      const start = Math.round((time + (random() - 0.5) * 0.024) * rate);
+      const loudness = { kick: 0.6, snare: 0.4, hat: 0.1, bass: 0.3 }[sound];
+      const level = loudness * (0.8 + 0.2 * random());
+      for (let i = Math.max(0, -start); i < rate * 0.15; i++) {
+        if (start + i >= samples.length) break;
+        const wave =
+          sound === 'kick'
+            ? Math.sin((2 * Math.PI * 55 * i) / rate)
+            : sound === 'bass'
+              ? [1, 2, 3, 4].reduce(
+                  (sum, n) =>
+                    sum + Math.sin((2 * Math.PI * 165 * n * i) / rate) / n,
+                  0,
+                )
+              : random() * 2 - 1;
+        const fade = Math.exp((-i / rate) * (sound === 'hat' ? 80 : 25));
+        samples[start + i]! += level * wave * fade;
+      }
+    }
+  }
+  return samples;
+}
+
+const hats = (length: number, step: number): Hit[] =>
+  Array.from({ length: Math.round(length / step) }, (_, i) => [
+    i * step,
+    'hat',
+  ]);
+const HOUSE: Hit[] = [
+  [0, 'kick'],
+  [1, 'kick'],
+  [1, 'snare'],
+  [2, 'kick'],
+  [3, 'kick'],
+  [3, 'snare'],
+  ...hats(4, 0.5),
+];
+const BREAKBEAT: Hit[] = [
+  [0, 'kick'],
+  [1, 'snare'],
+  [1.75, 'kick'],
+  [2.5, 'kick'],
+  [3, 'snare'],
+  ...hats(4, 0.5),
+];
+// The same drums at the same 87 beats a minute, but as drum and bass counts
+// them at 174, with even hi-hats, and as hip-hop plays them, with swung ones.
+const DRUM_AND_BASS: Hit[] = [
+  [0, 'kick'],
+  [1, 'snare'],
+  [2.5, 'kick'],
+  [3, 'snare'],
+  ...hats(4, 0.5),
+];
+const HIP_HOP: Hit[] = [
+  [0, 'kick'],
+  [1, 'snare'],
+  [1.66, 'kick'],
+  [2.5, 'kick'],
+  [3, 'snare'],
+  ...hats(4, 0.5),
+  [0.66, 'hat'],
+  [2.66, 'hat'],
+  [0, 'bass'],
+  [1.66, 'bass'],
+  [2.5, 'bass'],
+  [3.66, 'bass'],
+];
+const WALTZ: Hit[] = [
+  [0, 'kick'],
+  [1, 'snare'],
+  [2, 'snare'],
+];
+
+for (const [name, length, pattern, tempos] of [
+  ['house', 4, HOUSE, [100, 120, 128, 140]],
+  ['breakbeat', 4, BREAKBEAT, [95, 110, 130]],
+  ['drum and bass track', 4, DRUM_AND_BASS, [168, 174, 178]],
+  ['hip-hop track', 4, HIP_HOP, [84, 92]],
+  ['waltz', 3, WALTZ, [90, 120, 150]],
+] as const) {
+  test(`finds the tempo of a loosely played ${name}`, () => {
+    for (const bpm of tempos) {
+      const samples = drums(bpm, length, [...pattern]);
+      expect(Math.round(detectTempo([samples], 44100)!)).toBe(bpm);
+    }
+  });
+}
+
+test('finds no tempo in silence, in noise or in a very short sound', () => {
+  let seed = 1;
+  const noise = Float32Array.from(
+    { length: 44100 * 30 },
+    () => (seed = (seed * 48271) % 2147483647) / 2147483647 - 0.5,
+  );
+  expect(detectTempo([noise], 44100)).toBeNull();
+  expect(detectTempo([new Float32Array(44100 * 30)], 44100)).toBeNull();
+  expect(detectTempo([noise.subarray(0, 44100)], 44100)).toBeNull();
+});
 
 test('detects in a packaged worker without blocking the album, and caches results', async ({
   context,

@@ -19,6 +19,7 @@ Auto-Play Next Track
 
 BPM Detection
 – Display the BPM of the playing track in the player on every page
+– Worked out from the rhythm of the whole track, and left out when no beat is found
 
 Sticky Album Player
 – Keeps the player pinned at the top of album pages while you 
